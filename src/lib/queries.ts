@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { sortBySize } from "@/lib/sizes";
 import type { Prisma } from "@/generated/prisma";
 
 export type ProductWithRelations = Prisma.ProductGetPayload<{
@@ -23,25 +24,27 @@ export async function getAdminUsers() {
 }
 
 export async function getProductsWithRelations(): Promise<ProductWithRelations[]> {
-  return db.product.findMany({
+  const products = await db.product.findMany({
     include: {
       category: true,
-      sizes: { orderBy: { size: "asc" } },
+      sizes: true,
       images: { orderBy: { sortOrder: "asc" } },
     },
     orderBy: { sortOrder: "asc" },
   });
+  return products.map((p) => ({ ...p, sizes: sortBySize(p.sizes) }));
 }
 
 export async function getProductById(id: string): Promise<ProductWithRelations | null> {
-  return db.product.findUnique({
+  const product = await db.product.findUnique({
     where: { id },
     include: {
       category: true,
-      sizes: { orderBy: { size: "asc" } },
+      sizes: true,
       images: { orderBy: { sortOrder: "asc" } },
     },
   });
+  return product && { ...product, sizes: sortBySize(product.sizes) };
 }
 
 export async function getStorefrontData() {

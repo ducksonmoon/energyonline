@@ -83,7 +83,9 @@ export function SellScreen({
           <h1 className="text-2xl font-bold">ثبت فروش</h1>
           <p className="text-sm text-muted-foreground">با تپ روی سایز، فروش رو سریع ثبت کن</p>
         </div>
-        <Card className="sm:self-start sm:shrink-0">
+        {/* CardHeader is a size container, so it adds nothing to the card's
+            content width. Without a set width the card collapses to its padding. */}
+        <Card className="sm:w-40 sm:self-start sm:shrink-0">
           <CardHeader className="pb-2">
             <CardDescription>فروش امروز</CardDescription>
             <CardTitle className="text-3xl">{toFa(todayCount)}</CardTitle>

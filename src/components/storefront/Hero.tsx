@@ -65,10 +65,11 @@ export function Hero({ heroProducts }: { heroProducts: HeroProduct[] }) {
               // photo's rounded corners must clip with overflow-hidden, but
               // that same overflow-hidden would clip the tag's deliberate
               // negative offset — so the tag sits on this unclipped
-              // wrapper, not inside the clipped one.
+              // wrapper, not inside the clipped one. The tag also hangs over
+              // the second card, so the first wrapper has to stack above it.
               <div
                 key={p.name}
-                className="relative flex-1"
+                className={`relative flex-1 ${i === 0 ? "z-10" : ""}`}
                 style={{ transform: i === 0 ? "rotate(-3deg)" : "rotate(3deg)" }}
               >
                 <div
