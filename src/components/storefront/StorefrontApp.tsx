@@ -51,7 +51,7 @@ export function StorefrontApp({
   );
   const rail = useMemo(() => pickRail(products, mySizes), [products, mySizes]);
   const flashProducts = useMemo(() => products.filter((p) => p.isFlash), [products]);
-  const hasOffers = products.some((p) => p.isOffer);
+  const hasOffers = products.some((p) => p.isOffer && p.totalStock > 0);
 
   const visitList = useShopUi((s) => s.visitList);
   useEffect(() => {
@@ -112,74 +112,72 @@ export function StorefrontApp({
           />
         )}
 
-        <section
-          id="products"
-          ref={listSection}
-          aria-label="محصولات"
-          className="scroll-mt-[60px] pb-11 lg:scroll-mt-[72px] lg:pb-[88px]"
-        >
-          {sizes.length > 1 && (
-            // On a phone the row runs to the edge of the screen, so that it visibly continues.
-            <div className="shop-wrap pt-3.5 max-lg:pl-0 lg:pb-2 lg:pt-7">
-              <SizeFilter options={sizes} selected={mySizes} onToggle={toggleSize} onClear={clearSizes} />
-            </div>
-          )}
-          <CategoryRow categories={categories} active={category} onSelect={selectCategory} />
-
-          <div className="shop-wrap">
-            {!flashActive && settings.showCountdown && settings.discountEndsAt && hasOffers && category === "all" && !search && (
-              <DiscountCountdown endsAt={settings.discountEndsAt} onShow={() => selectCategory("offers")} />
-            )}
-            <div
-              className={`${products.length === 0 ? "hidden" : "flex"} items-center justify-between gap-4 pb-2 pt-1.5 text-sm lg:pb-4 lg:text-[15px]`}
-            >
-              <p role="status">
-                {toFa(shown.length)} محصول{mySizes.length > 0 && " در سایز شما"}
-              </p>
-              <label className="flex items-center gap-1.5 text-ink-soft">
-                <span className="max-[359px]:sr-only">مرتب‌سازی</span>
-                <select
-                  value={query.sort}
-                  onChange={(e) => setQuery({ sort: e.target.value as ShopSort })}
-                  className="h-11 bg-transparent font-semibold text-ink"
-                >
-                  <option value="pick">منتخب فروشگاه</option>
-                  <option value="low">ارزان‌ترین</option>
-                  <option value="high">گران‌ترین</option>
-                </select>
-              </label>
-            </div>
-
-            {shown.length > 0 ? (
-              <ProductGrid
-                products={shown}
-                mySizes={mySizes}
-                density={products.length <= 3 ? "few" : settings.gridDensity === "compact" ? "compact" : "comfortable"}
-                eager={2}
-              />
-            ) : products.length === 0 ? (
-              <p className="py-2 text-[15px] leading-[1.8]">به‌زودی محصولات تازه را همین‌جا می‌بینید.</p>
-            ) : (
-              <div className="flex flex-col items-start gap-3.5 py-2 text-[15px] leading-[1.8]">
-                <p>
-                  {search.trim()
-                    ? `برای «${search.trim()}» چیزی در فروشگاه نیست.`
-                    : "با این انتخاب چیزی در فروشگاه نیست."}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    reset();
-                    clearSizes();
-                  }}
-                  className="h-12 rounded-shop border border-ink px-5 font-bold"
-                >
-                  نمایش همه محصولات
-                </button>
+        {products.length > 0 && (
+          <section
+            id="products"
+            ref={listSection}
+            aria-label="محصولات"
+            className="scroll-mt-[60px] pb-11 lg:scroll-mt-[72px] lg:pb-[88px]"
+          >
+            {sizes.length > 1 && (
+              // On a phone the row runs to the edge of the screen, so that it visibly continues.
+              <div className="shop-wrap pt-3.5 max-lg:pl-0 lg:pb-2 lg:pt-7">
+                <SizeFilter options={sizes} selected={mySizes} onToggle={toggleSize} onClear={clearSizes} />
               </div>
             )}
-          </div>
-        </section>
+            <CategoryRow categories={categories} active={category} onSelect={selectCategory} />
+
+            <div className="shop-wrap">
+              {!flashActive && settings.showCountdown && settings.discountEndsAt && hasOffers && category === "all" && !search && (
+                <DiscountCountdown endsAt={settings.discountEndsAt} onShow={() => selectCategory("offers")} />
+              )}
+              <div className="flex items-center justify-between gap-4 pb-2 pt-1.5 text-sm lg:pb-4 lg:text-[15px]">
+                <p role="status">
+                  {toFa(shown.length)} محصول{mySizes.length > 0 && " در سایز شما"}
+                </p>
+                <label className="flex items-center gap-1.5 text-ink-soft">
+                  <span className="max-[359px]:sr-only">مرتب‌سازی</span>
+                  <select
+                    value={query.sort}
+                    onChange={(e) => setQuery({ sort: e.target.value as ShopSort })}
+                    className="h-11 bg-transparent font-semibold text-ink"
+                  >
+                    <option value="pick">منتخب فروشگاه</option>
+                    <option value="low">ارزان‌ترین</option>
+                    <option value="high">گران‌ترین</option>
+                  </select>
+                </label>
+              </div>
+
+              {shown.length > 0 ? (
+                <ProductGrid
+                  products={shown}
+                  mySizes={mySizes}
+                  density={products.length <= 3 ? "few" : settings.gridDensity === "compact" ? "compact" : "comfortable"}
+                  eager={2}
+                />
+              ) : (
+                <div className="flex flex-col items-start gap-3.5 py-2 text-[15px] leading-[1.8]">
+                  <p>
+                    {search.trim()
+                      ? `برای «${search.trim()}» چیزی در فروشگاه نیست.`
+                      : "با این انتخاب چیزی در فروشگاه نیست."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      reset();
+                      clearSizes();
+                    }}
+                    className="h-12 rounded-shop border border-ink px-5 font-bold"
+                  >
+                    نمایش همه محصولات
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
 
         <div className="border-t border-line">
           <div className="shop-wrap grid gap-x-20 gap-y-10 py-8 lg:grid-cols-[1fr_1.4fr] lg:py-16">

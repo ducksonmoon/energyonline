@@ -130,7 +130,7 @@ export function HeroRail({
             <p className="absolute left-0 right-6 top-[calc(var(--base)+var(--u)*560+22px)] text-sm leading-[1.9] text-ink-mid lg:top-[calc(var(--base)+var(--u)*560+40px)] lg:text-base min-[1320px]:right-[72px]">
               {mySizes.length > 0
                 ? `رگال سایز شما: ${mySizes.map(formatSize).join("، ")}`
-                : "هر چه روی رگال می‌بینید، همین الان در فروشگاه ساری موجود است."}
+                : products.length > 0 && "هر چه روی رگال می‌بینید، همین الان در فروشگاه ساری موجود است."}
             </p>
           </div>
         </div>

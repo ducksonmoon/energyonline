@@ -36,15 +36,19 @@ export function mountOf(product: Pick<ProductVM, "iconKey" | "image">): Mount {
 
 /** One garment on the rail. Wire and photo are separate layers, because the photo is blended into the background. */
 export function HangingProduct({ product }: { product: ProductVM }) {
-  const mount = mountOf(product);
-  const [ratio, setRatio] = useState(mount.ratio);
+  const [failedImage, setFailedImage] = useState<string | null>(null);
+  // A photo that cannot be loaded would leave a bare hanger.
+  const image = product.image === failedImage ? null : product.image;
+  const mount = mountOf({ iconKey: product.iconKey, image });
+  const [photoRatio, setPhotoRatio] = useState<number | null>(null);
+  const ratio = (image && photoRatio) || mount.ratio;
 
   const photo = (
-    <span data-rail="swing" className={`absolute inset-0 origin-top ${product.image ? "photo-blend" : ""}`}>
+    <span data-rail="swing" className={`absolute inset-0 origin-top ${image ? "photo-blend" : ""}`}>
       <span className="absolute inset-x-0 bottom-0 top-[calc(var(--t)+var(--drop))]">
-        {product.image ? (
+        {image ? (
           <Image
-            src={product.image}
+            src={image}
             alt=""
             fill
             sizes="(min-width: 1320px) 210px, 150px"
@@ -53,8 +57,9 @@ export function HangingProduct({ product }: { product: ProductVM }) {
             draggable={false}
             onLoad={(e) => {
               const { naturalWidth, naturalHeight } = e.currentTarget;
-              if (naturalWidth && naturalHeight) setRatio(naturalWidth / naturalHeight);
+              if (naturalWidth && naturalHeight) setPhotoRatio(naturalWidth / naturalHeight);
             }}
+            onError={() => setFailedImage(image)}
             className="object-contain object-top"
           />
         ) : (

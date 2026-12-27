@@ -161,10 +161,15 @@ export function ProductForm({
                 <Switch id="isNew" name="isNew" defaultChecked={values?.isNew} disabled={pending} />
               </div>
 
-              <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
-                <Label htmlFor="featuredInHero" className="cursor-pointer">
-                  نمایش روی رگال صفحه اصلی
-                </Label>
+              <div className="flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5">
+                <div className="space-y-1">
+                  <Label htmlFor="featuredInHero" className="cursor-pointer">
+                    نمایش روی رگال صفحه اصلی
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    رگال جای ۴ محصول موجود داره. اگه کمتر انتخاب کنی، بقیه‌ش خودکار پر می‌شه
+                  </p>
+                </div>
                 <Switch
                   id="featuredInHero"
                   name="featuredInHero"
@@ -268,7 +273,9 @@ export function ProductForm({
           <Card>
             <CardHeader>
               <CardTitle>تصاویر</CardTitle>
-              <CardDescription>اولین تصویر به عنوان تصویر اصلی نمایش داده می‌شه</CardDescription>
+              <CardDescription>
+                اولین تصویر، تصویر اصلی و تصویر روی رگاله. عکس با پس‌زمینه سفید بهترین نتیجه رو می‌ده
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {totalImageCount > 0 && (
