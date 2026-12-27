@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { revalidateStorefront } from "@/lib/revalidate";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 
@@ -22,15 +23,14 @@ export async function updateFlashSaleSettings(data: {
     update: data,
     create: { id: 1, ...data },
   });
-  revalidatePath("/");
+  revalidateStorefront();
   revalidatePath("/admin/special-offer");
 }
 
 export async function setProductFlashPrice(productId: string, flashPrice: number | null) {
   await requireAdmin();
   await db.product.update({ where: { id: productId }, data: { flashPrice } });
-  revalidatePath("/");
-  revalidatePath(`/product/${productId}`);
+  revalidateStorefront();
   revalidatePath("/admin/special-offer");
   revalidatePath("/admin/products");
 }
@@ -47,7 +47,7 @@ export async function bulkApplyFlashPercent(productIds: string[], percent: numbe
       })
     )
   );
-  revalidatePath("/");
+  revalidateStorefront();
   revalidatePath("/admin/special-offer");
   revalidatePath("/admin/products");
 }
@@ -56,7 +56,7 @@ export async function bulkClearFlashPrice(productIds: string[]) {
   await requireAdmin();
   if (productIds.length === 0) return;
   await db.product.updateMany({ where: { id: { in: productIds } }, data: { flashPrice: null } });
-  revalidatePath("/");
+  revalidateStorefront();
   revalidatePath("/admin/special-offer");
   revalidatePath("/admin/products");
 }

@@ -1,17 +1,22 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { getStoreSettings } from "@/lib/queries";
+import { effectivePrice, isFlashSaleActive } from "@/lib/derived";
+import type { LiveProducts } from "@/lib/cart";
 
-/** productId -> size -> current stock, for the cart drawer's live re-check. */
-export async function getLiveCartStock(productIds: string[]): Promise<Record<string, Record<string, number>>> {
+/** Current price and stock of the products in a cart, for the re-check when it opens. */
+export async function getLiveProducts(productIds: string[]): Promise<LiveProducts> {
   if (productIds.length === 0) return {};
-  const sizes = await db.productSize.findMany({
-    where: { productId: { in: productIds } },
-    select: { productId: true, size: true, stock: true },
-  });
-  const result: Record<string, Record<string, number>> = {};
-  for (const s of sizes) {
-    (result[s.productId] ??= {})[s.size] = s.stock;
-  }
-  return result;
+  const [settings, products] = await Promise.all([
+    getStoreSettings(),
+    db.product.findMany({ where: { id: { in: productIds } }, include: { sizes: true } }),
+  ]);
+  const flashActive = isFlashSaleActive(settings);
+  return Object.fromEntries(
+    products.map((p) => [
+      p.id,
+      { price: effectivePrice(p, flashActive), stock: Object.fromEntries(p.sizes.map((s) => [s.size, s.stock])) },
+    ])
+  );
 }

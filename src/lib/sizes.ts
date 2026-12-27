@@ -1,3 +1,5 @@
+import { toFa } from "@/lib/format";
+
 const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 
@@ -45,4 +47,61 @@ export function compareSizes(a: string, b: string): number {
 
 export function sortBySize<T extends { size: string }>(rows: T[]): T[] {
   return [...rows].sort((a, b) => compareSizes(a.size, b.size));
+}
+
+/** "39-41" or "۳۹ تا ۴۱" as numbers. A slash ("32/34") is waist and length on trousers, so it is not a range. */
+function sizeRange(normalized: string): [number, number] | null {
+  const match = /^(\d+)\s*(?:-|–|_|تا)\s*(\d+)$/.exec(normalized);
+  return match ? [Number(match[1]), Number(match[2])] : null;
+}
+
+/** One size for everybody, such as "فری سایز" or "Free size". */
+function isFreeSize(normalized: string): boolean {
+  return /^(فری|تک|FREE|ONE)[\s\u200c-]*(سایز|SIZE)?$/.test(normalized);
+}
+
+/** Equal for every spelling of the same size: "XXL" and "2XL", "۴۲" and "42". */
+export function sizeKey(size: string): string {
+  const normalized = normalizeSize(size);
+  const rank = letterRank(normalized);
+  if (rank != null) return `letter:${rank}`;
+  const range = sizeRange(normalized);
+  return range ? range.join("-") : normalized;
+}
+
+/** Whether a garment labelled `size` fits a shopper who wears `mine`. */
+export function sizeFits(size: string, mine: string): boolean {
+  const normalized = normalizeSize(size);
+  if (isFreeSize(normalized) || sizeKey(size) === sizeKey(mine)) return true;
+  const range = sizeRange(normalized);
+  const wanted = Number(normalizeSize(mine));
+  return range != null && wanted >= range[0] && wanted <= range[1];
+}
+
+/**
+ * The sizes a shopper can filter by: everything in stock, each once and in
+ * reading order. A range such as "39-41" is offered only when no single size
+ * inside it is, and one-size-fits-all needs no filter.
+ */
+export function sizeOptions(rows: { size: string; stock: number }[]): string[] {
+  const byKey = new Map<string, string>();
+  for (const { size, stock } of rows) {
+    if (stock > 0 && !isFreeSize(normalizeSize(size)) && !byKey.has(sizeKey(size))) byKey.set(sizeKey(size), size.trim());
+  }
+  const all = [...byKey.values()];
+  return all
+    .filter((size) => !all.some((other) => other !== size && !sizeRange(normalizeSize(other)) && sizeFits(size, other)))
+    .sort(compareSizes);
+}
+
+/** "39-41" reads as "۳۹ تا ۴۱". A size with Latin letters, such as "3XL", stays as it is on the garment's label. */
+export function formatSize(size: string): string {
+  const range = sizeRange(normalizeSize(size));
+  if (range) return toFa(range.join(" تا "));
+  return /[a-z]/i.test(size) ? size.trim() : toFa(size.trim());
+}
+
+/** The size inside a sentence: "سایز M", but plain "فری سایز". */
+export function sizeLabel(size: string): string {
+  return isFreeSize(normalizeSize(size)) ? size.trim() : `سایز ${formatSize(size)}`;
 }

@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { revalidateStorefront } from "@/lib/revalidate";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 
@@ -31,7 +32,7 @@ export async function createCategory(input: z.infer<typeof categorySchema>): Pro
   if (existing) return { error: "این کلید قبلاً استفاده شده" };
 
   await db.category.create({ data: parsed.data });
-  revalidatePath("/");
+  revalidateStorefront();
   revalidatePath("/admin/categories");
   return undefined;
 }
@@ -42,7 +43,7 @@ export async function updateCategory(
 ): Promise<CategoryActionResult> {
   await requireAdmin();
   await db.category.update({ where: { id }, data: input });
-  revalidatePath("/");
+  revalidateStorefront();
   revalidatePath("/admin/categories");
   return undefined;
 }
@@ -54,7 +55,7 @@ export async function deleteCategory(id: string): Promise<CategoryActionResult> 
     return { error: "این دسته‌بندی محصول داره، اول محصولاتش رو جابه‌جا یا حذف کن" };
   }
   await db.category.delete({ where: { id } });
-  revalidatePath("/");
+  revalidateStorefront();
   revalidatePath("/admin/categories");
   return undefined;
 }

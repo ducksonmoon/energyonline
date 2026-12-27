@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { revalidateStorefront } from "@/lib/revalidate";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 
@@ -42,7 +43,7 @@ export async function updateStoreSettings(
     create: { id: 1, ...parsed.data },
   });
 
-  revalidatePath("/");
+  revalidateStorefront();
   revalidatePath("/admin/settings");
   return { success: true };
 }
@@ -54,6 +55,6 @@ export async function updateSalesPauseSettings(salesPaused: boolean, salesPaused
     update: { salesPaused, salesPausedMessage },
     create: { id: 1, salesPaused, salesPausedMessage },
   });
-  revalidatePath("/");
+  revalidateStorefront();
   revalidatePath("/admin/settings");
 }

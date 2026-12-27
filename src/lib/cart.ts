@@ -46,6 +46,29 @@ export function setCartItemQty(items: CartItem[], id: string, qty: number, maxQt
   return items.map((i) => (i.id === id ? { ...i, qty: clamped } : i));
 }
 
+/** Current price and stock per size, by product id. A product missing here no longer exists. */
+export type LiveProducts = Record<string, { price: number; stock: Record<string, number> }>;
+
+export function liveStock(item: CartItem, live: LiveProducts): number {
+  return live[item.productId]?.stock[item.size] ?? 0;
+}
+
+/**
+ * Brings a saved cart up to date. It never reserves stock, so a unit may have
+ * been sold in the shop since it was added, and a price may have changed: the
+ * order text must not promise either. A line that is gone is kept as it is, so
+ * the shopper sees that it sold out instead of finding it missing.
+ */
+export function refreshCart(items: CartItem[], live: LiveProducts): CartItem[] {
+  return items.map((item) => {
+    const stock = liveStock(item, live);
+    if (stock === 0) return item;
+    const qty = Math.min(item.qty, stock);
+    const { price } = live[item.productId];
+    return qty === item.qty && price === item.price ? item : { ...item, qty, price };
+  });
+}
+
 export function cartItemCount(items: CartItem[]): number {
   return items.reduce((sum, i) => sum + i.qty, 0);
 }

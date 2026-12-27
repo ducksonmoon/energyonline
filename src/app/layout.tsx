@@ -10,14 +10,16 @@ const vazirmatn = Vazirmatn({
   subsets: ["arabic", "latin"],
 });
 
+// Headings of the admin only. Without preload the shop's visitors never download it.
 const lalezar = Lalezar({
   variable: "--font-lalezar",
   subsets: ["arabic"],
   weight: "400",
+  preload: false,
 });
 
 const SITE_NAME = "انرژی | پوشاک اورجینال ترکیه";
-const SITE_DESCRIPTION = "موجودی واقعی فروشگاه انرژی — تعداد مشخص، بدون تکرار. وقتی تموم شد، تموم شد.";
+const SITE_DESCRIPTION = "پوشاک اورجینال ترکیه در ساری. هر چه در سایت می‌بینید، همین حالا در فروشگاه انرژی موجود است.";
 
 export const metadata: Metadata = {
   metadataBase: SITE_URL ? new URL(SITE_URL) : undefined,

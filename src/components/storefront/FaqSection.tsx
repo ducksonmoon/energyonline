@@ -1,38 +1,37 @@
-import { RevealOnScroll } from "@/components/storefront/RevealOnScroll";
+import { ChevronDown } from "lucide-react";
 
 const FAQS = [
   {
     q: "آیا موجودی سایت واقعی است؟",
-    a: "بله. هر محصولی که در سایت مشاهده می‌کنید، عیناً در فروشگاه موجود است. به‌محض اتمام موجودی یک سایز، از سایت نیز حذف می‌شود.",
+    a: "بله. هر محصولی که در سایت می‌بینید، در فروشگاه موجود است. به‌محض تمام شدن یک سایز، روی آن خط می‌خورد و دیگر قابل انتخاب نیست.",
   },
   {
     q: "چگونه از سایزبندی مطمئن شوم؟",
-    a: "برای هر پوشاک، موجودی دقیق هر سایز درج شده و برای کفش و جوراب نیز سایز واقعی موجود ذکر شده است. در صورت تردید، به راهنمای سایز هر محصول مراجعه کنید.",
+    a: "موجودی دقیق هر سایز کنار آن نوشته شده است. اگر تردید دارید، راهنمای سایز را در صفحه محصول ببینید.",
   },
   {
     q: "آیا تخفیف‌ها همیشگی هستند؟",
-    a: "خیر. تخفیف‌ها تنها به تعدادی محدود از محصولات، در بخش «تخفیف‌ها»، تا پایان موجودی همان محصولات اختصاص دارد.",
+    a: "خیر. تخفیف‌ها فقط برای تعداد محدودی از محصولات و تا پایان موجودی همان‌هاست.",
   },
   {
     q: "شرایط بازگشت کالا چیست؟",
-    a: "تمام محصولات دارای ضمانت اصالت (اورجینال بودن) هستند. در صورت وجود مشکل، تا ۲۴ ساعت پس از دریافت کالا امکان بازگشت وجود دارد؛ پس از این مهلت، بازگشت پذیرفته نمی‌شود. برای پذیرش بازگشت، اتیکت و برچسب کالا باید دست‌نخورده و به آن متصل باشد.",
+    a: "همه محصولات ضمانت اصالت دارند. اگر کالا مشکل داشته باشد، تا ۲۴ ساعت پس از دریافت می‌توانید آن را برگردانید. اتیکت و برچسب باید دست‌نخورده و متصل باشد.",
   },
 ];
 
 export function FaqSection() {
   return (
-    <div className="bg-[var(--bg-alt)] px-5 py-[60px]">
-      <RevealOnScroll className="max-w-[720px] mx-auto">
-        <div className="text-xs tracking-[.1em] font-semibold text-[var(--ink-soft)] mb-7">پرسش‌های متداول</div>
-        <div className="flex flex-col">
-          {FAQS.map((f, i) => (
-            <div key={f.q} className={`py-5 ${i < FAQS.length - 1 ? "border-b border-[var(--line)]" : ""}`}>
-              <div className="text-base font-bold mb-2">{f.q}</div>
-              <div className="text-[14.5px] leading-[1.9] text-[var(--ink-soft)]">{f.a}</div>
-            </div>
-          ))}
-        </div>
-      </RevealOnScroll>
-    </div>
+    <section>
+      <h2 className="mb-2 text-xl font-extrabold leading-normal lg:text-[26px]">پرسش‌های متداول</h2>
+      {FAQS.map(({ q, a }) => (
+        <details key={q} className="fold border-b border-line">
+          <summary className="flex min-h-14 items-center justify-between gap-3 text-[15px] font-semibold">
+            {q}
+            <ChevronDown aria-hidden="true" size={18} strokeWidth={1.6} />
+          </summary>
+          <p className="max-w-[62ch] pb-[18px] text-sm leading-[1.9] text-ink-mid">{a}</p>
+        </details>
+      ))}
+    </section>
   );
 }

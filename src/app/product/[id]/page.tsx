@@ -1,17 +1,23 @@
 import type { Metadata } from "next";
-import Image from "next/image";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getProductById, getStoreSettings } from "@/lib/queries";
-import { isFlashSaleActive, totalStock } from "@/lib/derived";
+import { getProductById, getStorefrontData } from "@/lib/queries";
+import { isFlashSaleActive } from "@/lib/derived";
 import { toProductVM } from "@/lib/productViewModel";
+import { pickRelated, shopCategories } from "@/lib/shop";
 import { absoluteUrl } from "@/lib/site";
-import { ProductDetailContent } from "@/components/storefront/ProductDetailContent";
+import { ProductGrid } from "@/components/storefront/ProductGrid";
+import { ProductView } from "@/components/storefront/ProductView";
+import { ShopShell } from "@/components/storefront/ShopShell";
 
 // Same reasoning as the homepage — cached for up to a minute, invalidated
-// instantly on real changes via revalidatePath in the product/sell/discount
-// actions.
+// instantly on real changes via revalidateStorefront in the admin's actions.
 export const revalidate = 60;
+
+// Without this Next.js renders the page anew for every visitor in spite of
+// `revalidate`. Nothing is built ahead; each page is cached on its first visit.
+export function generateStaticParams() {
+  return [];
+}
 
 export async function generateMetadata({ params }: PageProps<"/product/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -44,49 +50,48 @@ export async function generateMetadata({ params }: PageProps<"/product/[id]">): 
 
 export default async function ProductPage({ params }: PageProps<"/product/[id]">) {
   const { id } = await params;
-  const [product, settings] = await Promise.all([getProductById(id), getStoreSettings()]);
-  if (!product) notFound();
-
+  const { settings, categories, products } = await getStorefrontData();
   const flashActive = isFlashSaleActive(settings);
-  const vm = toProductVM(product, flashActive);
-  const stock = totalStock(product.sizes);
+  const productVMs = products.map((p) => toProductVM(p, flashActive));
+  const product = productVMs.find((p) => p.id === id);
+  if (!product) notFound();
+  const related = pickRelated(productVMs, product);
 
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.name,
     description: product.description || `${product.name} — خرید از فروشگاه انرژی`,
-    category: product.category.label,
-    image: product.images.map((i) => absoluteUrl(i.url)),
+    category: product.catLabel,
+    image: product.images.map(absoluteUrl),
     offers: {
       "@type": "Offer",
       priceCurrency: "IRR",
-      price: vm.price * 10, // stored/displayed in Toman; schema.org offers expect the ISO currency (Rial)
-      availability: stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+      price: product.price * 10, // stored/displayed in Toman; schema.org offers expect the ISO currency (Rial)
+      availability: product.totalStock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
       url: absoluteUrl(`/product/${id}`),
     },
   };
 
   return (
-    <div
-      className="energy-root relative min-h-screen bg-[var(--bg)] text-[var(--ink)]"
-      style={{ ["--accent" as string]: settings.accentColor }}
+    <ShopShell
+      settings={settings}
+      categories={shopCategories(categories, productVMs)}
+      activeCategory={product.categoryKey}
+      buyBar
     >
-      {/* eslint-disable-next-line react/no-danger */}
+      { }
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-
-      <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--line)]">
-        <Link href="/" className="flex items-center">
-          <Image src="/brand/energie-logo-dark.png" alt="انرژی" width={1984} height={321} className="h-9 w-auto" />
-        </Link>
-        <Link href="/" className="text-xs text-[var(--ink-soft)] underline underline-offset-2">
-          بازگشت به فروشگاه
-        </Link>
-      </div>
-
-      <div className="max-w-[940px] mx-auto">
-        <ProductDetailContent product={vm} />
-      </div>
-    </div>
+      <main>
+        {/* Keyed, so going from one product to the next starts with no size chosen. */}
+        <ProductView key={product.id} product={product} />
+        {related.length > 0 && (
+          <section className="shop-wrap pb-11 lg:pb-[88px] lg:pt-[72px]">
+            <h2 className="mb-3.5 text-xl font-extrabold leading-normal lg:mb-5 lg:text-[26px]">بیشتر ببینید</h2>
+            <ProductGrid products={related} />
+          </section>
+        )}
+      </main>
+    </ShopShell>
   );
 }

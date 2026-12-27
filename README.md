@@ -11,7 +11,6 @@ and store settings.
 - **Prisma 7** + **SQLite** (via `@prisma/adapter-better-sqlite3` driver adapter)
 - Custom **JWT session auth** (`jose` + `bcryptjs`) for the single admin login — no external auth
   service required
-- **Framer Motion** for storefront animations
 - **Zustand** (persisted to `localStorage`) for the client-side cart
 
 ## Getting started
@@ -44,9 +43,16 @@ Open [http://localhost:3000](http://localhost:3000) for the storefront and
 ## Notes
 
 - Uploaded product images are written to `public/uploads/products/<id>/` and referenced by URL in
-  the DB; products without an image fall back to the original icon placeholder.
+  the DB; products without an image fall back to an icon.
+- Product photos should have a plain white background. The storefront blends white into its grey tiles
+  and into the clothes rail (`.photo-blend` in `globals.css`), so no cut-outs are needed; any other
+  backdrop shows up as a rectangle.
+- The rail at the top of the homepage holds four products that are in stock: the ones ticked
+  "نمایش روی رگال صفحه اصلی" in the admin first, then one from each category (`pickRail` in
+  `src/lib/shop.ts`).
 - The cart has no checkout flow by design — matching the original store concept, orders are
-  coordinated via Instagram DM (see the cart drawer and the Instagram CTA section).
+  coordinated via Instagram DM: the cart copies the order as text and opens the shop's chat
+  (`src/lib/order.ts`). While `salesPaused` is on, the cart shows the pause message instead.
 - `npx prisma studio` (needs `DATABASE_URL` in the environment) is a quick way to browse/edit the
   SQLite data directly during development.
 

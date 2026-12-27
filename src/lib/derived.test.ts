@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   totalStock,
-  stockInfo,
   isOffer,
   isFlashPrice,
   discountPct,
@@ -15,18 +14,6 @@ describe("totalStock", () => {
   });
   it("returns 0 for no sizes", () => {
     expect(totalStock([])).toBe(0);
-  });
-});
-
-describe("stockInfo", () => {
-  it("flags zero stock as out of stock", () => {
-    expect(stockInfo(0).label).toBe("ناموجود");
-  });
-  it("flags low stock (<=3) with a fixed amber, not the theme accent", () => {
-    expect(stockInfo(2).color).toBe("#9c6b12");
-  });
-  it("uses a different color once stock is plentiful", () => {
-    expect(stockInfo(10).color).not.toBe(stockInfo(2).color);
   });
 });
 

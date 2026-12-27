@@ -6,7 +6,9 @@ import {
   addCartItem,
   setCartItemQty,
   mergeLegacyCartItems,
+  refreshCart,
   type CartItem,
+  type LiveProducts,
   type AddCartItemInput,
   type AddCartItemResult,
 } from "@/lib/cart";
@@ -19,7 +21,7 @@ type CartState = {
   addItem: (item: AddCartItemInput, maxQty: number) => AddCartItemResult;
   setQty: (id: string, qty: number, maxQty: number) => void;
   removeItem: (id: string) => void;
-  clear: () => void;
+  refresh: (live: LiveProducts) => void;
 };
 
 export const useCartStore = create<CartState>()(
@@ -33,7 +35,7 @@ export const useCartStore = create<CartState>()(
       },
       setQty: (id, qty, maxQty) => set((state) => ({ items: setCartItemQty(state.items, id, qty, maxQty) })),
       removeItem: (id) => set((state) => ({ items: state.items.filter((i) => i.id !== id) })),
-      clear: () => set({ items: [] }),
+      refresh: (live) => set((state) => ({ items: refreshCart(state.items, live) })),
     }),
     {
       name: "energy-cart",
