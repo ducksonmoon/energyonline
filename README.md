@@ -96,7 +96,10 @@ request a trusted Let's Encrypt certificate via certbot and switch nginx over to
 **Analytics**: optional, off by default. Set the `GA_MEASUREMENT_ID` repository variable (from
 [analytics.google.com](https://analytics.google.com), looks like `G-XXXXXXXXXX`) and/or
 `CLARITY_PROJECT_ID` (from [clarity.microsoft.com](https://clarity.microsoft.com)) and re-run the
-workflow. Both only load on the public storefront, never in `/admin`.
+workflow. Both only load on the public storefront, never in `/admin`. The Content-Security-Policy in
+`next.config.ts` lets each service through only when its ID was set during the build. It covers plain
+Google Analytics; linking Google Ads needs more hosts, listed in
+[Google's CSP guide](https://developers.google.com/tag-platform/security/guides/csp).
 
 **Product photo storage**: uploaded product photos go to ArvanCloud object storage (S3-compatible),
 not the app server's local disk — this isn't a style choice, it fixes a real bug. Next.js's static

@@ -6,23 +6,49 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
   { key: "Strict-Transport-Security", value: "max-age=15552000" },
-  {
-    key: "Content-Security-Policy",
-    value: [
-      "default-src 'self'",
-      "script-src 'self' 'unsafe-inline'",
-      "style-src 'self' 'unsafe-inline'",
-      // blob: is needed for the admin product form's local image previews
-      // (URL.createObjectURL), not just remote product photos.
-      "img-src 'self' data: blob: https://*.arvanstorage.ir",
-      "font-src 'self' data:",
-      "connect-src 'self'",
-      // The footer's embedded store-location map is a Google Maps iframe.
-      "frame-src https://www.google.com",
-      "frame-ancestors 'self'",
-    ].join("; "),
-  },
 ];
+
+type Tracker = { script: string; img: string; connect: string };
+
+/**
+ * What the trackers in src/components/Analytics.tsx need, each only when its ID is set.
+ * Google: https://developers.google.com/tag-platform/security/guides/csp ("without any Ads features").
+ * Clarity: https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-csp
+ */
+const trackers: Tracker[] = [];
+if (process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID) {
+  trackers.push({
+    script: "https://www.googletagmanager.com",
+    img: "https://www.googletagmanager.com https://*.google-analytics.com",
+    connect: "https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com",
+  });
+}
+if (process.env.NEXT_PUBLIC_CLARITY_PROJECT_ID) {
+  trackers.push({
+    script: "https://*.clarity.ms",
+    img: "https://*.clarity.ms https://c.bing.com",
+    connect: "https://*.clarity.ms https://c.bing.com",
+  });
+}
+
+function contentSecurityPolicy(allowed: Tracker[]) {
+  const value = [
+    ["default-src 'self'"],
+    ["script-src 'self' 'unsafe-inline'", ...allowed.map((t) => t.script)],
+    ["style-src 'self' 'unsafe-inline'"],
+    // blob: is needed for the admin product form's local image previews
+    // (URL.createObjectURL), not just remote product photos.
+    ["img-src 'self' data: blob: https://*.arvanstorage.ir", ...allowed.map((t) => t.img)],
+    ["font-src 'self' data:"],
+    ["connect-src 'self'", ...allowed.map((t) => t.connect)],
+    // The footer's embedded store-location map is a Google Maps iframe.
+    ["frame-src https://www.google.com"],
+    ["frame-ancestors 'self'"],
+  ]
+    .map((directive) => directive.join(" "))
+    .join("; ");
+  return { key: "Content-Security-Policy", value };
+}
 
 const nextConfig: NextConfig = {
   images: {
@@ -50,7 +76,11 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: [...securityHeaders, contentSecurityPolicy(trackers)] },
+      // The admin panel loads no trackers. The last matching header wins, so its policy stays closed.
+      { source: "/admin/:path*", headers: [contentSecurityPolicy([])] },
+    ];
   },
 };
 
