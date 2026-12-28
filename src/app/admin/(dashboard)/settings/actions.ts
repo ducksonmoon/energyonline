@@ -1,60 +1,40 @@
 "use server";
 
 import { z } from "zod";
-import { revalidatePath } from "next/cache";
-import { revalidateStorefront } from "@/lib/revalidate";
+import type { ActionResult } from "@/lib/actionResult";
+import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { revalidateStorefront } from "@/lib/revalidate";
 
-async function requireAdmin() {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-}
+const required = (name: string) => z.string().trim().min(1, `${name} خالیه`);
+const handle = (name: string) =>
+  required(name).transform((v) => v.replace(/^https?:\/\/[^/]+\//, "").replace(/^@/, "").replace(/[/?].*$/, ""));
 
 const schema = z.object({
-  accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "کد رنگ نامعتبر است"),
+  salesPaused: z.boolean(),
+  salesPausedMessage: required("پیام توقف سفارش"),
+  accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "کد رنگ باید مثل #F4C81A باشه"),
   gridDensity: z.enum(["comfortable", "compact"]),
-  address: z.string().min(1),
-  mapUrl: z.string().url("لینک نقشه معتبر نیست"),
-  mapLat: z.coerce.number().min(-90).max(90, "عرض جغرافیایی نامعتبر است"),
-  mapLng: z.coerce.number().min(-180).max(180, "طول جغرافیایی نامعتبر است"),
-  phone: z.string().min(1),
-  phoneTurkey: z.string().min(1),
-  hoursWeekday: z.string().min(1),
-  hoursThursday: z.string().min(1),
-  hoursFriday: z.string().min(1),
-  instagramHandle: z.string().min(1),
-  telegramHandle: z.string().min(1),
+  city: required("شهر"),
+  address: required("آدرس"),
+  mapUrl: z.url({ protocol: /^https?$/, error: "لینک گوگل مپ درست نیست" }),
+  mapLat: z.number("عرض جغرافیایی درست نیست").min(-90, "عرض جغرافیایی درست نیست").max(90, "عرض جغرافیایی درست نیست"),
+  mapLng: z.number("طول جغرافیایی درست نیست").min(-180, "طول جغرافیایی درست نیست").max(180, "طول جغرافیایی درست نیست"),
+  hoursWeekday: required("ساعت کاری"),
+  hoursThursday: required("ساعت کاری"),
+  hoursFriday: required("ساعت کاری"),
+  phone: required("تلفن فروشگاه"),
+  phoneTurkey: required("تلفن سفارش از ترکیه"),
+  instagramHandle: handle("آیدی اینستاگرام"),
+  telegramHandle: handle("آیدی تلگرام"),
 });
 
-export type SettingsFormState = { error?: string; success?: boolean } | undefined;
+export type SettingsInput = z.input<typeof schema>;
 
-export async function updateStoreSettings(
-  _prevState: SettingsFormState,
-  formData: FormData
-): Promise<SettingsFormState> {
+export async function saveSettings(input: SettingsInput): Promise<ActionResult> {
   await requireAdmin();
-  const parsed = schema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "خطا در اطلاعات فرم" };
-
-  await db.storeSettings.upsert({
-    where: { id: 1 },
-    update: parsed.data,
-    create: { id: 1, ...parsed.data },
-  });
-
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  await db.storeSettings.update({ where: { id: 1 }, data: parsed.data });
   revalidateStorefront();
-  revalidatePath("/admin/settings");
-  return { success: true };
-}
-
-export async function updateSalesPauseSettings(salesPaused: boolean, salesPausedMessage: string) {
-  await requireAdmin();
-  await db.storeSettings.upsert({
-    where: { id: 1 },
-    update: { salesPaused, salesPausedMessage },
-    create: { id: 1, salesPaused, salesPausedMessage },
-  });
-  revalidateStorefront();
-  revalidatePath("/admin/settings");
 }

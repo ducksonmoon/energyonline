@@ -1,197 +1,136 @@
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { cell, Figures, headCell, PageHead, SectionTitle, Thumb } from "@/components/admin/ui";
+import { WeekChart } from "@/components/admin/WeekChart";
+import { requireAdmin } from "@/lib/auth";
+import { formatNumber, formatToman, toFa } from "@/lib/format";
+import { formatDay, formatNearDay, formatWeekday, formatWhen, startOfMonth } from "@/lib/jalali";
 import { getSalesReport } from "@/lib/queries";
-import { formatToman, toFa } from "@/lib/format";
-
-export const dynamic = "force-dynamic";
+import { formatSize } from "@/lib/sizes";
 
 export default async function AdminReportsPage() {
+  await requireAdmin();
   const report = await getSalesReport();
 
-  const stats = [
-    { label: "امروز", count: report.today.count, revenue: report.today.revenue },
-    { label: "۷ روز اخیر", count: report.week.count, revenue: report.week.revenue },
-    { label: "این ماه", count: report.month.count, revenue: report.month.revenue },
-  ];
-
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">گزارش فروش</h1>
-        <p className="text-sm text-muted-foreground">آمار فروش‌های ثبت‌شده از صفحه ثبت فروش</p>
-      </div>
+    <>
+      <PageHead title="گزارش فروش" />
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {stats.map((s) => (
-          <Card key={s.label}>
-            <CardHeader className="pb-2">
-              <CardDescription>{s.label}</CardDescription>
-              <CardTitle className="text-3xl">{toFa(s.count)}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-sm text-muted-foreground">{formatToman(s.revenue)}</CardContent>
-          </Card>
-        ))}
-      </div>
+      <Figures
+        items={[
+          { label: "امروز", value: report.today.count, note: formatToman(report.today.revenue) },
+          { label: "۷ روز اخیر", value: report.week.count, note: formatToman(report.week.revenue) },
+          { label: `از ${formatDay(startOfMonth())}`, value: report.month.count, note: formatToman(report.month.revenue) },
+        ]}
+      />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>پرفروش‌ترین محصولات</CardTitle>
-          <CardDescription>بر اساس تعداد فروش (تمام دوره)</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {report.topProducts.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">هنوز فروشی ثبت نشده.</p>
-          ) : (
-            <>
-              {/* Mobile: stacked list — a 3-col table with a long product name doesn't fit a narrow screen. */}
-              <ul className="divide-y sm:hidden">
+      {report.recent.length === 0 ? (
+        <p className="text-ink-mid">هنوز فروشی ثبت نشده. فروش‌هایی که توی «ثبت فروش» می‌زنی اینجا جمع می‌شن.</p>
+      ) : (
+        <>
+          <WeekChart
+            days={report.days.map(({ day, count, revenue }) => ({
+              name: formatWeekday(day),
+              label: formatNearDay(day),
+              count,
+              revenue,
+            }))}
+          />
+
+          <div className="grid items-start gap-x-14 gap-y-9 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+            <section aria-labelledby="top">
+              <SectionTitle id="top" note="از ابتدا تا امروز">
+                پرفروش‌ترین‌ها
+              </SectionTitle>
+              <ol className="pt-2">
                 {report.topProducts.map((p) => (
-                  <li key={p.productId} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                    <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
-                    <span className="shrink-0 text-left text-muted-foreground">
-                      {toFa(p.count)} فروش
-                      <br />
-                      {formatToman(p.revenue)}
+                  <li key={p.id} className="flex items-center gap-3.5 border-t border-line py-2.5">
+                    <Thumb src={p.image} iconKey={p.iconKey} />
+                    <div className="min-w-0 flex-1 leading-[1.6]">
+                      <div className="font-semibold">{p.name}</div>
+                      <div className="text-[13px] text-ink-soft">{formatToman(p.revenue)}</div>
+                    </div>
+                    <span className="flex-none font-bold">{toFa(p.count)} فروش</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+
+            <section aria-labelledby="staff">
+              <SectionTitle id="staff" note="از ابتدا تا امروز">
+                کارکنان
+              </SectionTitle>
+              <ul className="pt-2">
+                {report.staff.map((s) => (
+                  <li key={s.username} className="flex min-h-[60px] items-center justify-between gap-3.5 border-t border-line">
+                    <span dir="ltr" className="font-semibold">
+                      {s.username}
+                    </span>
+                    <span className="text-left leading-[1.6]">
+                      <span className="block font-bold">{toFa(s.count)} فروش</span>
+                      <span className="text-[13px] text-ink-soft">{formatToman(s.revenue)}</span>
                     </span>
                   </li>
                 ))}
               </ul>
+            </section>
+          </div>
 
-              <Table className="hidden sm:table">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>محصول</TableHead>
-                    <TableHead>تعداد فروش</TableHead>
-                    <TableHead>درآمد</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {report.topProducts.map((p) => (
-                    <TableRow key={p.productId}>
-                      <TableCell className="font-medium max-w-[220px] truncate">{p.name}</TableCell>
-                      <TableCell>{toFa(p.count)}</TableCell>
-                      <TableCell>{formatToman(p.revenue)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>فروش به تفکیک کارمند</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {report.byStaff.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">هنوز فروشی ثبت نشده.</p>
-          ) : (
-            <>
-              <ul className="divide-y sm:hidden">
-                {report.byStaff.map((s) => (
-                  <li key={s.username} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                    <span className="min-w-0 flex-1 truncate font-medium">{s.username}</span>
-                    <span className="shrink-0 text-left text-muted-foreground">
-                      {toFa(s.count)} فروش
-                      <br />
-                      {formatToman(s.revenue)}
+          <section aria-labelledby="recent">
+            <SectionTitle id="recent">آخرین فروش‌ها</SectionTitle>
+            <table className="mt-2 hidden w-full table-fixed border-separate border-spacing-0 lg:table">
+              <thead>
+                <tr>
+                  <th scope="col" className={`w-[36%] ${headCell}`}>
+                    محصول
+                  </th>
+                  <th scope="col" className={`w-[12%] ${headCell}`}>
+                    سایز
+                  </th>
+                  <th scope="col" className={`w-[20%] ${headCell}`}>
+                    قیمت (تومان)
+                  </th>
+                  <th scope="col" className={`w-[14%] ${headCell}`}>
+                    کارمند
+                  </th>
+                  <th scope="col" className={`w-[18%] ${headCell}`}>
+                    زمان
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.recent.map((s) => (
+                  <tr key={s.id}>
+                    <th scope="row" className={`${cell} font-semibold`}>
+                      {s.product.name}
+                    </th>
+                    <td className={cell}>{formatSize(s.size)}</td>
+                    <td className={cell}>{formatNumber(s.price)}</td>
+                    <td className={cell}>
+                      <span dir="ltr">{s.soldBy}</span>
+                    </td>
+                    <td className={`${cell} text-ink-mid`}>{formatWhen(s.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <ul className="pt-2 lg:hidden">
+              {report.recent.map((s) => (
+                <li key={s.id} className="border-t border-line py-2.5 leading-[1.6]">
+                  <div className="flex justify-between gap-3">
+                    <span className="min-w-0 font-semibold">{s.product.name}</span>
+                    <span className="flex-none">{formatNumber(s.price)}</span>
+                  </div>
+                  <div className="flex justify-between gap-3 text-[13px] text-ink-soft">
+                    <span>
+                      {formatSize(s.size)}، <span dir="ltr">{s.soldBy}</span>
                     </span>
-                  </li>
-                ))}
-              </ul>
-
-              <Table className="hidden sm:table">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>کارمند</TableHead>
-                    <TableHead>تعداد فروش</TableHead>
-                    <TableHead>درآمد</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {report.byStaff.map((s) => (
-                    <TableRow key={s.username}>
-                      <TableCell className="font-medium">{s.username}</TableCell>
-                      <TableCell>{toFa(s.count)}</TableCell>
-                      <TableCell>{formatToman(s.revenue)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>آخرین فروش‌ها</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {report.recentSales.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">هنوز فروشی ثبت نشده.</p>
-          ) : (
-            <>
-              {/* Mobile: stacked list — a 5-col table has no room on a narrow screen. */}
-              <ul className="divide-y sm:hidden">
-                {report.recentSales.map((s) => (
-                  <li key={s.id} className="py-2.5 text-sm">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="min-w-0 flex-1 truncate font-medium">{s.productName}</span>
-                      <span className="shrink-0 font-medium">{formatToman(s.price)}</span>
-                    </div>
-                    <div className="mt-0.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                      <span>
-                        سایز {s.size} · {s.soldBy}
-                      </span>
-                      <span>
-                        {s.createdAt.toLocaleString("fa-IR", {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                          month: "2-digit",
-                          day: "2-digit",
-                        })}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-
-              <Table className="hidden sm:table">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>محصول</TableHead>
-                    <TableHead>سایز</TableHead>
-                    <TableHead>قیمت</TableHead>
-                    <TableHead>کارمند</TableHead>
-                    <TableHead>زمان</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {report.recentSales.map((s) => (
-                    <TableRow key={s.id}>
-                      <TableCell className="font-medium max-w-[200px] truncate">{s.productName}</TableCell>
-                      <TableCell>{s.size}</TableCell>
-                      <TableCell>{formatToman(s.price)}</TableCell>
-                      <TableCell className="text-muted-foreground">{s.soldBy}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {s.createdAt.toLocaleString("fa-IR", {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                          month: "2-digit",
-                          day: "2-digit",
-                        })}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+                    <span>{formatWhen(s.createdAt)}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
+    </>
   );
 }

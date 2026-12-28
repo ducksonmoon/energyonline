@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, type MouseEvent } from "react";
+import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Search, ShoppingBag, X } from "lucide-react";
+import { inPlace } from "@/components/storefront/inPlace";
 import { cartItemCount } from "@/lib/cart";
 import { toFa } from "@/lib/format";
-import { shopHref, type ShopCategory } from "@/lib/shop";
+import { categoryHref, shopHref, type ShopCategory } from "@/lib/shop";
 import { useCartStore } from "@/store/cart";
 import { useShopUi } from "@/store/shop";
 
@@ -20,13 +21,6 @@ export type ListControls = {
 };
 
 const iconButton = "relative flex size-11 flex-none items-center justify-center";
-
-/** Leaves clicks that open a new tab or window to the browser. */
-function inPlace(e: MouseEvent, action: (() => void) | undefined) {
-  if (!action || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
-  action();
-}
 
 export function SiteHeader({
   categories,
@@ -75,7 +69,7 @@ export function SiteHeader({
           {categories.map((c) => (
             <Link
               key={c.key}
-              href={`${shopHref({ category: c.key })}#products`}
+              href={categoryHref(c.key)}
               onClick={(e) => inPlace(e, list && (() => list.onCategory(c.key)))}
               aria-current={c.key === active ? "true" : undefined}
               className={`flex h-11 flex-none items-center border-b-2 text-[15px] ${

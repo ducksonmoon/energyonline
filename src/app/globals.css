@@ -9,7 +9,6 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
   --font-mono: ui-monospace, monospace;
-  --font-heading: var(--font-lalezar);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -47,13 +46,14 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
 
-  /* Shop (see .energy-root) */
+  /* Shop and admin panel (see .energy-root) */
   --color-ink: var(--ink);
   --color-ink-mid: var(--ink-mid);
   --color-ink-soft: var(--ink-soft);
   --color-tile: var(--tile);
   --color-line: var(--line);
   --color-edge: var(--edge);
+  --color-field: var(--field);
   --color-sale: var(--sale);
   --color-highlight: var(--accent);
   --radius-shop: 6px;
@@ -142,8 +142,7 @@
 }
 
 /*
- * The shop's own look, kept apart from the shadcn admin theme: white ground,
- * one ink, light grey tiles, red for discounts only, and the store's accent
+ * The look of the shop and of its admin panel: white ground, one ink, light grey tiles, red for discounts only, and the store's accent
  * color (a setting, put on .energy-root inline as --accent) as the single
  * highlight.
  */
@@ -154,10 +153,20 @@
   --tile: #f2f2f0;
   --line: #e4e3e0;
   --edge: #d9d8d4;
+  --field: #8a8782;
   --sale: #b5333a;
 
   background: #fff;
   color: var(--ink);
+}
+
+/* The browser's own arrow sits right on the edge in a right-to-left field. */
+.select-arrow {
+  appearance: none;
+  padding-left: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23141311' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left 12px center;
 }
 
 .energy-root :focus-visible {

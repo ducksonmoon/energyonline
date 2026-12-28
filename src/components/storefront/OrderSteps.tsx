@@ -1,17 +1,14 @@
+import { toFa } from "@/lib/format";
 import { instagramUrl } from "@/lib/order";
-
-const STEPS = [
-  "لباس و سایز را انتخاب کنید.",
-  "متن سفارش را با یک لمس کپی کنید و در دایرکت بفرستید.",
-  "فروشگاه موجودی را تأیید و ارسال را هماهنگ می‌کند.",
-];
 
 /** How ordering works. While orders are paused it says so here too, not only in the cart. */
 export function OrderSteps({
+  steps,
   salesPaused,
   salesPausedMessage,
   instagramHandle,
 }: {
+  steps: string[];
   salesPaused: boolean;
   salesPausedMessage: string;
   instagramHandle: string;
@@ -19,16 +16,16 @@ export function OrderSteps({
   return (
     <section className="flex flex-col gap-4 lg:gap-5">
       <h2 className="text-xl font-extrabold leading-normal lg:text-[26px]">
-        {salesPaused ? "سفارش و خرید" : "سفارش از دایرکت، در سه قدم"}
+        {salesPaused ? "سفارش و خرید" : "سفارش از دایرکت"}
       </h2>
       {salesPaused ? (
         <p className="max-w-[52ch] whitespace-pre-line text-[15px] leading-[1.9]">{salesPausedMessage}</p>
       ) : (
         <ol className="flex flex-col gap-2.5 lg:gap-3">
-          {STEPS.map((step, i) => (
+          {steps.map((step, i) => (
             <li key={step} className="flex gap-3.5 text-[15px] leading-[1.8]">
               <span aria-hidden="true" className="min-w-4 text-xl font-extrabold leading-[1.35]">
-                {["۱", "۲", "۳"][i]}
+                {toFa(i + 1)}
               </span>
               <span>{step}</span>
             </li>

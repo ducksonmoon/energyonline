@@ -1,23 +1,32 @@
 import { notFound } from "next/navigation";
 import { ProductForm } from "@/components/admin/ProductForm";
-import { getCategories, getProductById } from "@/lib/queries";
-import { updateProduct } from "@/app/admin/(dashboard)/products/actions";
+import { requireAdmin } from "@/lib/auth";
+import { getCategories, getProductById, getRailPicks } from "@/lib/queries";
 
 export default async function EditProductPage({ params }: PageProps<"/admin/products/[id]">) {
+  await requireAdmin();
   const { id } = await params;
-  const [categories, product] = await Promise.all([getCategories(), getProductById(id)]);
-
+  const [categories, product, railPicks] = await Promise.all([getCategories(), getProductById(id), getRailPicks(id)]);
   if (!product) notFound();
 
-  const boundUpdate = updateProduct.bind(null, product.id);
-
+  const { name, categoryId, description, basePrice, discountPrice, flashPrice, isNew, featuredInHero } = product;
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">ویرایش محصول</h1>
-        <p className="text-sm text-muted-foreground">{product.name}</p>
-      </div>
-      <ProductForm categories={categories} action={boundUpdate} product={product} submitLabel="ذخیره تغییرات" />
-    </div>
+    <ProductForm
+      productId={id}
+      categories={categories}
+      railPicks={railPicks}
+      initial={{
+        name,
+        categoryId,
+        description,
+        basePrice,
+        discountPrice,
+        flashPrice,
+        isNew,
+        featuredInHero,
+        sizes: product.sizes.map(({ size, stock }) => ({ size, stock, was: stock })),
+        photos: product.images.map(({ id, url }) => ({ id, url })),
+      }}
+    />
   );
 }

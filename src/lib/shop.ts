@@ -5,6 +5,10 @@ export type ShopSort = "pick" | "low" | "high";
 export type ShopQuery = { category: string; sort: ShopSort; search: string };
 
 export const DEFAULT_QUERY: ShopQuery = { category: "all", sort: "pick", search: "" };
+/** Everything discounted, shown next to the real categories. */
+export const OFFERS = { key: "offers", label: "تخفیف‌ها", iconKey: "offers" };
+/** Not for a real category: the shop's own lists have these addresses. */
+export const RESERVED_CATEGORY_KEYS = [DEFAULT_QUERY.category, OFFERS.key];
 
 /** Reads the list's state from the address, so a filtered list survives the back button and can be shared. */
 export function parseShopQuery(queryString: string): ShopQuery {
@@ -26,6 +30,11 @@ export function shopHref(query: Partial<ShopQuery>): string {
   return text ? `/?${text}` : "/";
 }
 
+/** A category's own page, which can be found, shared and opened in a new tab. */
+export function categoryHref(key: string): string {
+  return key === DEFAULT_QUERY.category ? "/" : `/category/${encodeURIComponent(key)}`;
+}
+
 /** The product's in-stock sizes that fit any of the shopper's own sizes. */
 export function mySizesInStock(product: Pick<ProductVM, "sizes">, mySizes: string[]): string[] {
   return product.sizes.filter((s) => s.stock > 0 && mySizes.some((mine) => sizeFits(s.size, mine))).map((s) => s.size);
@@ -43,7 +52,7 @@ export function listProducts(products: ProductVM[], query: ShopQuery, mySizes: s
   const text = query.search.trim().toLowerCase();
   const list = products.filter(
     (p) =>
-      (query.category === "all" || (query.category === "offers" ? p.isOffer : p.categoryKey === query.category)) &&
+      (query.category === "all" || (query.category === OFFERS.key ? p.isOffer : p.categoryKey === query.category)) &&
       (mySizes.length === 0 || mySizesInStock(p, mySizes).length > 0) &&
       (!text || p.name.toLowerCase().includes(text) || p.catLabel.toLowerCase().includes(text))
   );
@@ -101,7 +110,7 @@ export function shopCategories(
   const photo = (list: ProductVM[]) => list.find((p) => p.image)?.image ?? null;
   return [
     { key: "all", label: "همه", iconKey: "shopping", image: photo([...products].reverse()) },
-    ...(products.some((p) => p.isOffer) ? [{ key: "offers", label: "تخفیف‌ها", iconKey: "offers", image: null }] : []),
+    ...(products.some((p) => p.isOffer) ? [{ ...OFFERS, image: null }] : []),
     ...categories
       .map((c) => ({ ...c, list: products.filter((p) => p.categoryKey === c.key) }))
       .filter((c) => c.list.length > 0)

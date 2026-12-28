@@ -57,7 +57,7 @@ export function ProductCard({
         <Link href={href} tabIndex={-1} aria-hidden="true" className="absolute inset-0">
           <ProductPhoto
             src={product.image}
-            alt=""
+            alt={product.name}
             iconKey={product.iconKey}
             sizes="(min-width: 1440px) 340px, (min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
             eager={eager}

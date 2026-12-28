@@ -7,27 +7,23 @@ import { ProductGallery } from "@/components/storefront/ProductGallery";
 import { useAddToCart } from "@/components/storefront/useAddToCart";
 import type { ProductVM } from "@/lib/productViewModel";
 import { toFa } from "@/lib/format";
-import { obviousSize, shopHref } from "@/lib/shop";
+import { categoryHref, obviousSize } from "@/lib/shop";
+import type { SiteTexts } from "@/lib/siteTexts";
 import { formatSize, sizeLabel } from "@/lib/sizes";
 import { useMySizes } from "@/store/shop";
 
-const SIZE_GUIDE = [
-  ["S", 92, 74, 66],
-  ["M", 98, 80, 68],
-  ["L", 104, 86, 70],
-  ["XL", 110, 92, 72],
-] as const;
-
-/** The table above is for clothes; these have no chest, waist or length. */
+/** The size guide is for clothes; these have no chest, waist or length. */
 const NO_SIZE_GUIDE = ["shoes", "socks", "bag", "backpack", "accessories", "watch", "glasses", "perfume"];
 
-const FACTS = [
-  ["اورجینال.", "خریداری‌شده از ترکیه."],
-  ["همین حالا در فروشگاه.", "موجودی سایت، موجودی واقعی فروشگاه است."],
-  ["بازگشت تا ۲۴ ساعت.", "اگر کالا مشکل داشت و اتیکت آن جدا نشده بود."],
-];
-
-export function ProductView({ product }: { product: ProductVM }) {
+export function ProductView({
+  product,
+  facts,
+  sizeGuide,
+}: {
+  product: ProductVM;
+  facts: SiteTexts["facts"];
+  sizeGuide: SiteTexts["sizeGuide"];
+}) {
   const [chosen, setChosen] = useState<string | null>(null);
   const mySizes = useMySizes((s) => s.sizes);
   const sizeButtons = useRef<HTMLDivElement>(null);
@@ -51,7 +47,7 @@ export function ProductView({ product }: { product: ProductVM }) {
           فروشگاه
         </Link>
         <span aria-hidden="true">/</span>
-        <Link href={`${shopHref({ category: product.categoryKey })}#products`} className="flex h-11 items-center text-ink">
+        <Link href={categoryHref(product.categoryKey)} className="flex h-11 items-center text-ink">
           {product.catLabel}
         </Link>
       </nav>
@@ -118,14 +114,14 @@ export function ProductView({ product }: { product: ProductVM }) {
             </button>
           </div>
 
-          {!NO_SIZE_GUIDE.includes(product.iconKey) && <SizeGuide />}
+          {sizeGuide.length > 0 && !NO_SIZE_GUIDE.includes(product.iconKey) && <SizeGuide rows={sizeGuide} />}
           {product.description && (
             <p className="order-5 whitespace-pre-line border-b border-line py-3.5 text-sm leading-[1.9] lg:order-1 lg:mt-5 lg:border-0 lg:p-0 lg:text-[15px] lg:text-ink-mid">
               {product.description}
             </p>
           )}
           <ul className="order-6 divide-y divide-line text-sm leading-[1.8]">
-            {FACTS.map(([title, text]) => (
+            {facts.map(({ title, text }) => (
               <li key={title} className="py-3">
                 <strong>{title}</strong> {text}
               </li>
@@ -137,7 +133,7 @@ export function ProductView({ product }: { product: ProductVM }) {
   );
 }
 
-function SizeGuide() {
+function SizeGuide({ rows }: { rows: SiteTexts["sizeGuide"] }) {
   return (
     <details className="fold order-4 mt-2 border-b border-line lg:mt-4">
       <summary className="flex min-h-12 items-center justify-between text-sm font-semibold">
@@ -155,14 +151,14 @@ function SizeGuide() {
           </tr>
         </thead>
         <tbody className="divide-y divide-line border-t border-line">
-          {SIZE_GUIDE.map(([size, ...cm]) => (
+          {rows.map(({ size, chest, waist, length }) => (
             <tr key={size}>
               <th scope="row" className="py-2">
                 {size}
               </th>
-              {cm.map((n, i) => (
+              {[chest, waist, length].map((n, i) => (
                 <td key={i} className="py-2">
-                  {toFa(n)}
+                  {n > 0 ? toFa(n) : "—"}
                 </td>
               ))}
             </tr>

@@ -6,11 +6,13 @@ import { Notice } from "@/components/storefront/Notice";
 import { SiteFooter } from "@/components/storefront/SiteFooter";
 import { SiteHeader, type ListControls } from "@/components/storefront/SiteHeader";
 import type { StoreSettings } from "@/generated/prisma";
+import type { SiteTexts } from "@/lib/siteTexts";
 import type { ShopCategory } from "@/lib/shop";
 
 /** What every page of the shop has in common: header, cart, confirmations and footer. */
 export function ShopShell({
   settings,
+  texts,
   categories,
   activeCategory,
   list,
@@ -19,6 +21,7 @@ export function ShopShell({
   children,
 }: {
   settings: StoreSettings;
+  texts: SiteTexts;
   categories: ShopCategory[];
   activeCategory: string;
   list?: ListControls;
@@ -35,7 +38,7 @@ export function ShopShell({
       {banner}
       <SiteHeader categories={categories} active={activeCategory} list={list} />
       {children}
-      <SiteFooter settings={settings} />
+      <SiteFooter settings={settings} tagline={texts.tagline} />
       <Notice />
       <CartDrawer
         accentColor={settings.accentColor}

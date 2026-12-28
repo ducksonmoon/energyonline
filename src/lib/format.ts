@@ -20,6 +20,15 @@ export function formatNumber(n: number): string {
   return toFa(Number(n).toLocaleString("en-US").replaceAll(",", "٬"));
 }
 
+/** The number in what someone typed, with Persian or Latin digits and any separators. Null when there is none. */
+export function parseNumber(text: string): number | null {
+  const digits = text
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/\D/g, "");
+  return digits ? Number(digits.slice(0, 12)) : null;
+}
+
 export function formatToman(n: number): string {
   return `${formatNumber(n)} تومان`;
 }

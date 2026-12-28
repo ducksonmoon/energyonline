@@ -1,41 +1,39 @@
-import { ProductForm, type ProductInitialValues } from "@/components/admin/ProductForm";
-import { getCategories, getProductById } from "@/lib/queries";
-import { createProduct } from "@/app/admin/(dashboard)/products/actions";
+import { ProductForm } from "@/components/admin/ProductForm";
+import { requireAdmin } from "@/lib/auth";
+import { getCategories, getProductById, getRailPicks } from "@/lib/queries";
 
 export default async function NewProductPage({ searchParams }: PageProps<"/admin/products/new">) {
+  await requireAdmin();
   const { from } = await searchParams;
-  const [categories, sourceProduct] = await Promise.all([
+  const [categories, source, railPicks] = await Promise.all([
     getCategories(),
     typeof from === "string" ? getProductById(from) : null,
+    getRailPicks(),
   ]);
 
-  // "کپی از محصول" — name, category, description and price repeat across a
-  // batch of otherwise-identical stock (same tee, several units), so a
-  // duplicate carries those over. Never sizes/stock (a new batch's real
-  // counts) or photos (would otherwise share the original's storage files).
-  const initialValues: ProductInitialValues | undefined = sourceProduct
-    ? {
-        name: sourceProduct.name,
-        categoryId: sourceProduct.categoryId,
-        description: sourceProduct.description,
-        basePrice: sourceProduct.basePrice,
-        discountPrice: sourceProduct.discountPrice,
-        flashPrice: sourceProduct.flashPrice,
-        isNew: sourceProduct.isNew,
-        featuredInHero: false,
-        sizes: sourceProduct.sizes.map((s) => s.size),
-      }
-    : undefined;
-
+  // "کپی" — name, category, description, price and size labels repeat across
+  // a batch of otherwise-identical stock (same tee, several units), so a
+  // duplicate carries those over. Never stock (a new batch's real counts) or
+  // photos (would otherwise share the original's storage files).
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">محصول جدید</h1>
-        <p className="text-sm text-muted-foreground">
-          {sourceProduct ? `کپی از «${sourceProduct.name}» — عکس و موجودی رو خودت وارد کن` : "یک محصول تازه به فروشگاه اضافه کن"}
-        </p>
-      </div>
-      <ProductForm categories={categories} action={createProduct} initialValues={initialValues} submitLabel="ایجاد محصول" />
-    </div>
+    <ProductForm
+      categories={categories}
+      railPicks={railPicks}
+      copiedFrom={source?.name}
+      initial={
+        source && {
+          name: source.name,
+          categoryId: source.categoryId,
+          description: source.description,
+          basePrice: source.basePrice,
+          discountPrice: source.discountPrice,
+          flashPrice: source.flashPrice,
+          isNew: source.isNew,
+          featuredInHero: false,
+          sizes: source.sizes.map(({ size }) => ({ size, stock: 0, was: null })),
+          photos: [],
+        }
+      }
+    />
   );
 }
