@@ -46,6 +46,18 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Shop (see .energy-root) */
+  --color-ink: var(--ink);
+  --color-ink-mid: var(--ink-mid);
+  --color-ink-soft: var(--ink-soft);
+  --color-tile: var(--tile);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-sale: var(--sale);
+  --color-highlight: var(--accent);
+  --radius-shop: 6px;
+  --radius-shop-inner: 4px;
 }
 
 :root {
@@ -129,91 +141,134 @@
   }
 }
 
-/* Storefront-only design tokens (kept separate from the shadcn admin theme) */
+/*
+ * The shop's own look, kept apart from the shadcn admin theme: white ground,
+ * one ink, light grey tiles, red for discounts only, and the store's accent
+ * color (a setting, put on .energy-root inline as --accent) as the single
+ * highlight.
+ */
 .energy-root {
-  --bg: #f6f2ec;
-  --bg-alt: #ece6da;
   --ink: #141311;
-  --ink-soft: rgba(20, 19, 17, 0.62);
-  --line: rgba(20, 19, 17, 0.14);
-  --brand-red: #b5333a;
+  --ink-mid: #4a4844;
+  --ink-soft: #6b6964;
+  --tile: #f2f2f0;
+  --line: #e4e3e0;
+  --edge: #d9d8d4;
+  --sale: #b5333a;
+
+  background: #fff;
+  color: var(--ink);
 }
 
-.energy-root [data-noscrollbar]::-webkit-scrollbar {
-  display: none;
+.energy-root :focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
-@keyframes heroWordIn {
-  from {
-    opacity: 0;
-    transform: translateX(22px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
+.energy-root input:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The browser's own clear button is bright blue. */
+.energy-root input[type="search"]::-webkit-search-cancel-button {
+  filter: grayscale(1) brightness(0);
+}
+
+@layer base {
+  .energy-root :is(button:not(:disabled), select) {
+    cursor: pointer;
   }
 }
-@keyframes arrowShuttle {
-  0%,
-  100% {
-    transform: translateX(0);
+
+@layer components {
+  /* Page width and side padding, the same for every section. */
+  .shop-wrap {
+    width: 100%;
+    max-width: 1440px;
+    margin-inline: auto;
+    padding-inline: clamp(16px, 3vw, 40px);
   }
-  50% {
-    transform: translateX(-8px);
+
+  /*
+   * Product photos come on a white background. Multiplied, the white takes on
+   * the color of whatever is behind it, so only the garment remains.
+   */
+  .photo-blend {
+    mix-blend-mode: multiply;
   }
-}
-@keyframes floatDisc {
-  0%,
-  100% {
-    transform: translateY(0) rotate(0deg);
+
+  .no-scrollbar {
+    scrollbar-width: none;
   }
-  50% {
-    transform: translateY(-10px) rotate(4deg);
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
-}
-@keyframes floatA {
-  0%,
-  100% {
-    transform: rotate(-8deg) translateY(0);
+
+  /* <details> without the browser's own marker; the arrow turns when open. */
+  .fold > summary {
+    list-style: none;
+    cursor: pointer;
   }
-  50% {
-    transform: rotate(-6deg) translateY(-10px);
+  .fold > summary::-webkit-details-marker {
+    display: none;
   }
-}
-@keyframes floatB {
-  0%,
-  100% {
-    transform: rotate(7deg) translateY(0);
+  .fold > summary > svg {
+    flex: none;
+    transition: transform 0.2s;
   }
-  50% {
-    transform: rotate(9deg) translateY(-12px);
+  .fold[open] > summary > svg {
+    transform: rotate(180deg);
   }
-}
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
+
+  /*
+   * The rail: the shop's name with its kashida pulled into a clothes rail.
+   * --t is the thickness of the rail and so of the letters; every measure of
+   * the lettering follows from it through --u, one unit of the font (the
+   * kashida is 310 units thick). --z scales the garments.
+   */
+  .rail {
+    --t: 26px;
+    --z: 0.66;
+    --base: 139px;
+    --under: 62px;
+    --u: calc(var(--t) / 310);
+    --top: calc(var(--base) - var(--u) * 1420);
+    --drop: calc(var(--t) * 0.55);
+
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
   }
-  100% {
-    background-position: 200% 0;
+  .rail-stage {
+    display: flex;
+    width: max-content;
+    min-width: 100%;
+    height: calc(var(--base) + var(--drop) + var(--z) * var(--tallest) + var(--under));
+    padding-inline: clamp(16px, 3vw, 40px);
   }
-}
-@keyframes pulseDot {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
+  .rail-span {
+    position: relative;
+    flex: 1 0 max(286px, var(--count) * 132px);
   }
-  50% {
-    opacity: 0.4;
-    transform: scale(0.7);
+  @media (min-width: 1024px) {
+    .rail {
+      --t: 34px;
+      --z: 0.74;
+      --base: 192px;
+      --under: 92px;
+    }
+    .rail-span {
+      flex-basis: 470px;
+    }
   }
-}
-@keyframes flashPulse {
-  0%,
-  100% {
-    text-shadow: 0 0 0 rgba(244, 200, 26, 0);
-  }
-  50% {
-    text-shadow: 0 0 30px var(--accent, #f4c81a);
+  @media (min-width: 1320px) {
+    .rail {
+      --t: 44px;
+      --z: 1;
+      --base: 238px;
+    }
+    .rail-span {
+      flex-basis: 640px;
+    }
   }
 }

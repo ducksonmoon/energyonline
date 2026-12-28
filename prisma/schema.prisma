@@ -26,9 +26,9 @@ model Product {
   discountPrice Int?
   flashPrice    Int?
   isNew         Boolean        @default(false)
-  /// Manually picked for the homepage hero's 2-up product preview. When
-  /// fewer than 2 products are featured, the hero fills the rest from the
-  /// regular catalog order — see heroProducts in StorefrontApp.tsx.
+  /// Manually picked for the clothes rail at the top of the homepage. It holds
+  /// four products that are in stock; the rest of the places are filled from
+  /// the catalog — see pickRail in src/lib/shop.ts.
   featuredInHero Boolean       @default(false)
   sortOrder     Int            @default(0)
   createdAt     DateTime       @default(now())

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { revalidateStorefront } from "@/lib/revalidate";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { effectivePrice, isFlashSaleActive } from "@/lib/derived";
@@ -52,8 +53,7 @@ export async function sellItem(productId: string, size: string): Promise<SellRes
       return { sale, productName: product.name, remainingStock: sizeRow.stock };
     });
 
-    revalidatePath("/");
-    revalidatePath(`/product/${productId}`);
+    revalidateStorefront();
     revalidatePath("/admin/sell");
     revalidatePath("/admin");
 
@@ -77,7 +77,7 @@ export async function undoSale(saleId: string): Promise<{ ok: true } | { ok: fal
   await requireAdmin();
 
   try {
-    const productId = await db.$transaction(async (tx) => {
+    await db.$transaction(async (tx) => {
       const sale = await tx.sale.findUnique({ where: { id: saleId } });
       if (!sale) throw new Error("این فروش یافت نشد");
       await tx.productSize.updateMany({
@@ -85,11 +85,9 @@ export async function undoSale(saleId: string): Promise<{ ok: true } | { ok: fal
         data: { stock: { increment: 1 } },
       });
       await tx.sale.delete({ where: { id: saleId } });
-      return sale.productId;
     });
 
-    revalidatePath("/");
-    revalidatePath(`/product/${productId}`);
+    revalidateStorefront();
     revalidatePath("/admin/sell");
     revalidatePath("/admin");
     return { ok: true };

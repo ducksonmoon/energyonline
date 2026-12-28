@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { addCartItem, setCartItemQty, cartItemCount, cartTotal, mergeLegacyCartItems, type CartItem } from "./cart";
+import { addCartItem, setCartItemQty, cartItemCount, cartTotal, mergeLegacyCartItems, refreshCart, type CartItem } from "./cart";
 
 const INPUT = { productId: "p1", name: "تیشرت", size: "M", price: 1000, image: null };
 
@@ -128,5 +128,20 @@ describe("mergeLegacyCartItems", () => {
 
   it("ignores malformed entries instead of throwing", () => {
     expect(mergeLegacyCartItems([null, {}, { productId: "p1" }], ids())).toEqual([]);
+  });
+});
+
+describe("refreshCart", () => {
+  const item: CartItem = { ...INPUT, id: "1", qty: 3 };
+
+  it("takes over a new price and lowers the quantity to what is left", () => {
+    expect(refreshCart([item], { p1: { price: 800, stock: { M: 2 } } })).toEqual([{ ...item, price: 800, qty: 2 }]);
+  });
+  it("keeps a line that sold out or was deleted, so the shopper sees what happened", () => {
+    expect(refreshCart([item], { p1: { price: 800, stock: { M: 0 } } })).toEqual([item]);
+    expect(refreshCart([item], {})).toEqual([item]);
+  });
+  it("never raises the quantity", () => {
+    expect(refreshCart([item], { p1: { price: 1000, stock: { M: 9 } } })[0]).toBe(item);
   });
 });

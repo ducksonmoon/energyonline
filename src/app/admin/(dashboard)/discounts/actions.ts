@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { revalidateStorefront } from "@/lib/revalidate";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 
@@ -12,8 +13,7 @@ async function requireAdmin() {
 export async function setProductDiscount(productId: string, discountPrice: number | null) {
   await requireAdmin();
   await db.product.update({ where: { id: productId }, data: { discountPrice } });
-  revalidatePath("/");
-  revalidatePath(`/product/${productId}`);
+  revalidateStorefront();
   revalidatePath("/admin/discounts");
   revalidatePath("/admin/products");
 }
@@ -30,7 +30,7 @@ export async function bulkApplyDiscountPercent(productIds: string[], percent: nu
       })
     )
   );
-  revalidatePath("/");
+  revalidateStorefront();
   revalidatePath("/admin/discounts");
   revalidatePath("/admin/products");
 }
@@ -39,7 +39,7 @@ export async function bulkClearDiscount(productIds: string[]) {
   await requireAdmin();
   if (productIds.length === 0) return;
   await db.product.updateMany({ where: { id: { in: productIds } }, data: { discountPrice: null } });
-  revalidatePath("/");
+  revalidateStorefront();
   revalidatePath("/admin/discounts");
   revalidatePath("/admin/products");
 }
@@ -51,6 +51,6 @@ export async function updateCountdownSettings(discountEndsAt: Date | null, showC
     update: { discountEndsAt, showCountdown },
     create: { id: 1, discountEndsAt, showCountdown },
   });
-  revalidatePath("/");
+  revalidateStorefront();
   revalidatePath("/admin/discounts");
 }

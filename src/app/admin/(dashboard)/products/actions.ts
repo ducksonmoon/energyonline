@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { revalidateStorefront } from "@/lib/revalidate";
 import { redirect } from "next/navigation";
 import { randomUUID } from "crypto";
 import { writeFile, mkdir, unlink } from "fs/promises";
@@ -164,7 +165,7 @@ export async function createProduct(_prevState: ProductFormState, formData: Form
     return { error: "ذخیره محصول با خطا مواجه شد. دوباره امتحان کن." };
   }
 
-  revalidatePath("/");
+  revalidateStorefront();
   revalidatePath("/admin/products");
   redirect("/admin/products");
 }
@@ -242,8 +243,7 @@ export async function updateProduct(
     return { error: "ذخیره تغییرات با خطا مواجه شد. دوباره امتحان کن." };
   }
 
-  revalidatePath("/");
-  revalidatePath(`/product/${productId}`);
+  revalidateStorefront();
   revalidatePath("/admin/products");
   revalidatePath(`/admin/products/${productId}`);
   redirect("/admin/products");
@@ -256,7 +256,6 @@ export async function deleteProduct(productId: string) {
   for (const img of images) {
     await deleteUploadedImage(img.url);
   }
-  revalidatePath("/");
-  revalidatePath(`/product/${productId}`);
+  revalidateStorefront();
   revalidatePath("/admin/products");
 }

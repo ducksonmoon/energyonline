@@ -12,8 +12,8 @@ describe("toFa", () => {
 });
 
 describe("formatToman", () => {
-  it("adds thousands separators and the toman suffix, in Persian digits", () => {
-    expect(formatToman(1250000)).toBe("۱,۲۵۰,۰۰۰ تومان");
+  it("adds Persian thousands separators and the toman suffix, in Persian digits", () => {
+    expect(formatToman(1250000)).toBe("۱٬۲۵۰٬۰۰۰ تومان");
   });
   it("formats small numbers without separators", () => {
     expect(formatToman(500)).toBe("۵۰۰ تومان");

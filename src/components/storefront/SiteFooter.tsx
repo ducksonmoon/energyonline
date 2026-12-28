@@ -1,148 +1,89 @@
 import Image from "next/image";
+import { ChevronDown } from "lucide-react";
+import type { StoreSettings } from "@/generated/prisma";
+import { toFa } from "@/lib/format";
+import { instagramUrl, telegramUrl } from "@/lib/order";
 
-export function SiteFooter({
-  address,
-  mapUrl,
-  mapLat,
-  mapLng,
-  phone,
-  phoneTurkey,
-  hoursWeekday,
-  hoursThursday,
-  hoursFriday,
-  instagramHandle,
-  telegramHandle,
-}: {
-  address: string;
-  mapUrl: string;
-  mapLat: number;
-  mapLng: number;
-  phone: string;
-  phoneTurkey: string;
-  hoursWeekday: string;
-  hoursThursday: string;
-  hoursFriday: string;
-  instagramHandle: string;
-  telegramHandle: string;
-}) {
+const link = "flex min-h-11 items-center underline-offset-4 hover:underline";
+
+export function SiteFooter({ settings }: { settings: StoreSettings }) {
+  const hours = [
+    ["شنبه تا چهارشنبه", settings.hoursWeekday],
+    ["پنج‌شنبه", settings.hoursThursday],
+    ["جمعه", settings.hoursFriday],
+  ];
+
   return (
-    <div className="bg-[var(--ink)] text-[var(--bg)] px-5 pt-14 pb-6.5">
-      <div className="max-w-[1280px] mx-auto grid gap-9" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px,1fr))" }}>
-        <div>
-          <Image src="/brand/energie-logo-light.png" alt="انرژی" width={1984} height={321} className="h-10 w-auto mb-3" />
-          <div className="text-[13px] leading-[1.9] max-w-[240px] text-[rgba(246,242,236,.6)]">
-            انتخاب‌شده برای شما، از ترکیه.
-          </div>
+    <footer className="bg-tile text-sm leading-[1.8]">
+      <div className="shop-wrap grid gap-x-12 gap-y-6 py-8 sm:grid-cols-2 lg:grid-cols-4 lg:py-12">
+        <div className="flex flex-col items-start gap-3.5">
+          <Image
+            src="/brand/energie-logo-dark.png"
+            alt="انرژی"
+            width={1984}
+            height={321}
+            sizes="150px"
+            className="h-[22px] w-auto"
+          />
+          <p>انتخاب‌شده برای شما، از ترکیه.</p>
         </div>
+
         <div>
-          <div className="text-xs tracking-[.08em] text-[rgba(246,242,236,.5)] mb-3">آدرس فروشگاه</div>
-          <div className="text-[13px] leading-[1.9] text-[rgba(246,242,236,.85)] mb-3.5">{address}</div>
-          <div className="w-full aspect-video rounded-md overflow-hidden relative bg-[rgba(246,242,236,.06)]">
+          <h2 className="font-bold">فروشگاه</h2>
+          <p className="mt-1">{settings.address}</p>
+          <a href={settings.mapUrl} target="_blank" rel="noreferrer" className={link}>
+            مسیریابی در گوگل‌مپ
+          </a>
+          {/* The map itself is a page of Google's; it loads only for someone who opens it. */}
+          <details className="fold">
+            <summary className="flex min-h-11 w-fit items-center gap-2">
+              نمایش نقشه
+              <ChevronDown aria-hidden="true" size={16} strokeWidth={1.6} />
+            </summary>
             <iframe
-              src={`https://www.google.com/maps?q=${mapLat},${mapLng}&z=16&output=embed`}
-              className="absolute inset-0 h-full w-full border-0 grayscale-[0.3] contrast-[1.05]"
+              src={`https://www.google.com/maps?q=${settings.mapLat},${settings.mapLng}&z=16&output=embed`}
+              className="mb-2 aspect-video w-full rounded-shop border-0"
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
               title="نقشه فروشگاه"
             />
-          </div>
-          <a
-            href={mapUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-2 inline-flex items-center gap-1.5 text-xs text-[rgba(246,242,236,.6)] hover:text-[rgba(246,242,236,.9)] transition-colors"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-              <path d="M12 21s7-6.5 7-12a7 7 0 10-14 0c0 5.5 7 12 7 12z" />
-              <circle cx="12" cy="9" r="2.4" />
-            </svg>
-            مسیریابی در گوگل‌مپ
+          </details>
+        </div>
+
+        <div>
+          <h2 className="font-bold">ساعات کاری</h2>
+          <dl className="mt-1 grid max-w-[260px] grid-cols-[auto_1fr] gap-x-6">
+            {hours.map(([day, time]) => (
+              <div key={day} className="contents">
+                <dt>{day}</dt>
+                <dd>{time}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+
+        <div>
+          <h2 className="font-bold">ارتباط با ما</h2>
+          <PhoneLink label="فروشگاه" phone={settings.phone} />
+          <PhoneLink label="سفارش از ترکیه" phone={settings.phoneTurkey} />
+          <a href={instagramUrl(settings.instagramHandle)} target="_blank" rel="noreferrer" className={link}>
+            اینستاگرام
+          </a>
+          <a href={telegramUrl(settings.telegramHandle)} target="_blank" rel="noreferrer" className={link}>
+            تلگرام
           </a>
         </div>
-        <div>
-          <div className="text-xs tracking-[.08em] text-[rgba(246,242,236,.5)] mb-3">تماس با ما</div>
-          <div className="flex flex-col gap-2 text-[13px] text-[rgba(246,242,236,.85)]">
-            <a href={`tel:${phone.replace(/[^0-9+]/g, "")}`} className="flex items-center gap-2" dir="ltr">
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                className="shrink-0"
-              >
-                <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.362 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0122 16.92z" />
-              </svg>
-              {phone}
-            </a>
-            <a href={`tel:${phoneTurkey.replace(/[^0-9+]/g, "")}`} className="flex items-center gap-2" dir="ltr">
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                className="shrink-0"
-              >
-                <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.362 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0122 16.92z" />
-              </svg>
-              {phoneTurkey}
-            </a>
-            <span className="text-[11px] text-[rgba(246,242,236,.5)]">سفارش از ترکیه</span>
-          </div>
-        </div>
-        <div>
-          <div className="text-xs tracking-[.08em] text-[rgba(246,242,236,.5)] mb-3">ساعات کاری</div>
-          <div className="text-[13px] leading-[2] text-[rgba(246,242,236,.85)]">
-            <div className="flex justify-between max-w-[220px]">
-              <span>شنبه تا چهارشنبه</span>
-              <span>{hoursWeekday}</span>
-            </div>
-            <div className="flex justify-between max-w-[220px]">
-              <span>پنج‌شنبه</span>
-              <span>{hoursThursday}</span>
-            </div>
-            <div className="flex justify-between max-w-[220px]">
-              <span>جمعه</span>
-              <span>{hoursFriday}</span>
-            </div>
-          </div>
-        </div>
-        <div>
-          <div className="text-xs tracking-[.08em] text-[rgba(246,242,236,.5)] mb-3">ما رو دنبال کن</div>
-          <div className="flex flex-col gap-2.5">
-            <a
-              href={`https://instagram.com/${instagramHandle}`}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-2 text-[13px]"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-                <rect x="3" y="3" width="18" height="18" rx="5" />
-                <circle cx="12" cy="12" r="4" />
-                <circle cx="17.2" cy="6.8" r="1" />
-              </svg>
-              اینستاگرام <span dir="ltr">@{instagramHandle}</span>
-            </a>
-            <a
-              href={`https://t.me/${telegramHandle}`}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-2 text-[13px]"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-                <path d="M22 3L2 11l6 2m14-10l-4 18-8-6m12-12L8 13" />
-              </svg>
-              تلگرام <span dir="ltr">t.me/{telegramHandle}</span>
-            </a>
-          </div>
-        </div>
       </div>
-      <div className="max-w-[1280px] mx-auto mt-9 pt-4.5 border-t border-[rgba(246,242,236,.12)] text-[11px] text-[rgba(246,242,236,.4)]">
-        © انرژی — تمامی حقوق محفوظ است.
-      </div>
-    </div>
+      <p className="shop-wrap pb-8 text-xs text-ink-soft">© انرژی. تمامی حقوق محفوظ است.</p>
+    </footer>
+  );
+}
+
+function PhoneLink({ label, phone }: { label: string; phone: string }) {
+  return (
+    <a href={`tel:${phone.replace(/[^0-9+]/g, "")}`} className={`${link} gap-2`}>
+      {label}
+      <span dir="ltr">{toFa(phone)}</span>
+    </a>
   );
 }

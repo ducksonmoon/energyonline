@@ -1,212 +1,231 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Image from "next/image";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter } from "@/components/ui/sheet";
-import { useCartStore } from "@/store/cart";
-import { cartTotal } from "@/lib/cart";
+import { useEffect, useState, type CSSProperties } from "react";
+import { Minus, Plus, X } from "lucide-react";
+import { getLiveProducts } from "@/app/actions";
+import { ProductPhoto } from "@/components/storefront/ProductPhoto";
+import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { cartTotal, liveStock, type CartItem, type LiveProducts } from "@/lib/cart";
 import { formatToman, toFa } from "@/lib/format";
-import { getLiveCartStock } from "@/app/actions";
+import { instagramChatUrl, instagramUrl, orderText } from "@/lib/order";
+import { sizeLabel } from "@/lib/sizes";
+import { useCartStore } from "@/store/cart";
+import { useShopUi } from "@/store/shop";
 
-export function CartDrawer({
-  open,
-  onOpenChange,
-  salesPaused,
-  salesPausedMessage,
-  instagramHandle,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  salesPaused: boolean;
-  salesPausedMessage: string;
-  instagramHandle: string;
-}) {
-  const items = useCartStore((s) => s.items);
-  const removeItem = useCartStore((s) => s.removeItem);
-  const setQty = useCartStore((s) => s.setQty);
-  const [liveStock, setLiveStock] = useState<Record<string, Record<string, number>> | null>(null);
+type Checkout = { salesPaused: boolean; salesPausedMessage: string; instagramHandle: string };
 
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    const productIds = Array.from(new Set(items.map((i) => i.productId)));
-    getLiveCartStock(productIds).then((stock) => {
-      if (cancelled) return;
-      setLiveStock(stock);
-      // Self-heal: someone may have bought the last unit in-store since
-      // these lines were added (this cart never reserves stock — a real
-      // purchase only happens when staff confirms over Instagram DM), so
-      // clamp any line down to what's actually left rather than letting
-      // it overstate availability at handoff. A line that's now fully out
-      // of stock is left as-is and shown as unavailable below instead of
-      // being silently removed.
-      for (const item of items) {
-        const available = stock[item.productId]?.[item.size] ?? 0;
-        if (available > 0 && available < item.qty) {
-          setQty(item.id, available, available);
-        }
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-    // Re-checking only needs the items present when the drawer opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
-  function isAvailable(item: (typeof items)[number]) {
-    if (!liveStock) return true;
-    const stock = liveStock[item.productId]?.[item.size];
-    return (stock ?? 0) > 0;
-  }
-
-  const availableItems = items.filter(isAvailable);
-  const total = cartTotal(availableItems);
+export function CartDrawer({ accentColor, ...checkout }: Checkout & { accentColor: string }) {
+  const open = useShopUi((s) => s.cartOpen);
+  const setOpen = useShopUi((s) => s.setCartOpen);
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      {/* The cart trigger (TopBar's icon) sits on the physical left in this
-          RTL layout, so the drawer opens from the same side instead of the
-          component's LTR-oriented default. */}
-      <SheetContent side="left" className="energy-root bg-[var(--bg)] text-[var(--ink)]" dir="rtl">
-        <SheetHeader>
-          <SheetTitle className="text-[var(--ink)]" style={{ fontFamily: "var(--font-lalezar)" }}>
-            سبد خرید
-          </SheetTitle>
-        </SheetHeader>
-
-        <div className="flex-1 overflow-y-auto px-4 flex flex-col gap-3">
-          {items.length === 0 && (
-            <p className="text-sm text-[var(--ink-soft)] py-8 text-center">سبد خرید شما خالی است.</p>
-          )}
-          {items.map((item) => {
-            const available = isAvailable(item);
-            return (
-              <div
-                key={item.id}
-                className="flex items-center gap-3 border-b border-[var(--line)] pb-3"
-                style={{ opacity: available ? 1 : 0.5 }}
-              >
-                <div
-                  className={`w-14 h-16 rounded-md overflow-hidden relative flex-none flex items-center justify-center text-[var(--ink-soft)] ${item.image ? "bg-white" : "bg-[var(--bg-alt)]"}`}
-                >
-                  {item.image ? (
-                    <Image src={item.image} alt={item.name} fill className="object-cover" />
-                  ) : (
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3">
-                      <path d="M9 4h6l1 2h3a1 1 0 011 1v12a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h3z" />
-                      <path d="M9 4a3 3 0 006 0" />
-                    </svg>
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-bold truncate">{item.name}</div>
-                  <div className="flex items-center gap-1.5 text-xs text-[var(--ink-soft)]">
-                    <span>سایز {item.size}</span>
-                    {item.qty > 1 && (
-                      <span className="rounded-full bg-[var(--bg-alt)] px-1.5 py-[1px] text-[11px] font-bold text-[var(--ink)]">
-                        ×{toFa(item.qty)}
-                      </span>
-                    )}
-                  </div>
-                  {available ? (
-                    <div className="text-xs font-semibold mt-0.5">{formatToman(item.price * item.qty)}</div>
-                  ) : (
-                    <div className="text-xs font-semibold mt-0.5 text-[var(--brand-red)]">دیگر موجود نیست</div>
-                  )}
-                </div>
-                <button
-                  onClick={() => removeItem(item.id)}
-                  className="text-[var(--ink-soft)] hover:text-[var(--brand-red)] cursor-pointer p-1.5"
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                    <path d="M6 6l12 12M18 6L6 18" />
-                  </svg>
-                </button>
-              </div>
-            );
-          })}
+    <Sheet open={open} onOpenChange={setOpen}>
+      {/* On the left, where the cart button is in this right-to-left layout. */}
+      <SheetContent
+        side="left"
+        dir="rtl"
+        showCloseButton={false}
+        overlayClassName="supports-backdrop-filter:backdrop-blur-none"
+        className="energy-root gap-0 border-0 shadow-none data-[side=left]:w-full data-[side=left]:border-0 data-[side=left]:sm:max-w-[440px]"
+        style={{ "--accent": accentColor } as CSSProperties}
+      >
+        <div className="flex h-[60px] flex-none items-center justify-between border-b border-line pl-1.5 pr-4 lg:h-[72px] lg:pl-3 lg:pr-6">
+          <SheetTitle className="font-sans text-xl font-extrabold text-ink">سبد خرید</SheetTitle>
+          <SheetClose aria-label="بستن سبد" className="flex size-11 items-center justify-center">
+            <X aria-hidden="true" size={22} strokeWidth={1.7} />
+          </SheetClose>
         </div>
-
-        {availableItems.length > 0 && (
-          <SheetFooter>
-            <div className="flex items-center justify-between text-sm font-bold mb-2">
-              <span>جمع کل</span>
-              <span>{formatToman(total)}</span>
-            </div>
-
-            {salesPaused ? (
-              <div className="relative rounded-2xl border border-[var(--line)] bg-[var(--bg-alt)] p-5 text-center">
-                <div
-                  className="w-9.5 h-9.5 mx-auto mb-3 rounded-full flex items-center justify-center"
-                  style={{ background: "rgba(181,51,58,.1)" }}
-                >
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="var(--brand-red)"
-                    strokeWidth="1.6"
-                  >
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 8v4l2.5 2.5" strokeLinecap="round" />
-                  </svg>
-                </div>
-                <p className="text-xs text-[var(--ink)] leading-7 whitespace-pre-line mb-4">{salesPausedMessage}</p>
-                {instagramHandle && (
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <a
-                      href={`https://instagram.com/${instagramHandle}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="relative inline-flex items-center gap-2 rounded-full bg-[var(--ink)] text-[var(--bg)] px-5 py-2.5 text-sm font-bold"
-                    >
-                      <span
-                        className="absolute inset-0 rounded-full -z-10 translate-x-1 translate-y-1"
-                        style={{ background: "var(--brand-red)" }}
-                      />
-                      پیام در اینستاگرام
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.2"
-                        style={{ transform: "scaleX(-1)" }}
-                      >
-                        <path d="M5 12h13M13 6l6 6-6 6" />
-                      </svg>
-                    </a>
-                    <span
-                      dir="ltr"
-                      className="inline-flex items-center h-9 px-3.5 rounded-full bg-[var(--bg)] text-xs text-[var(--ink-soft)]"
-                      style={{ boxShadow: "inset 0 0 0 1px var(--line)" }}
-                    >
-                      @{instagramHandle}
-                    </span>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <>
-                <p className="text-xs text-[var(--ink-soft)] leading-6 mb-2">
-                  برای نهایی کردن سفارش، از دایرکت اینستاگرام پیام بده — موجودی نهایی همون‌جا هماهنگ می‌شه.
-                </p>
-                <a
-                  href={`https://instagram.com/${instagramHandle}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full inline-flex items-center justify-center rounded-full bg-[var(--ink)] text-[var(--bg)] hover:opacity-90 py-2.5 text-sm font-bold"
-                >
-                  پیام در اینستاگرام {instagramHandle && <span dir="ltr">@{instagramHandle}</span>}
-                </a>
-              </>
-            )}
-          </SheetFooter>
-        )}
+        <CartContents {...checkout} onClose={() => setOpen(false)} />
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** Mounted each time the cart opens, so stock and prices are checked again each time. */
+function CartContents({ onClose, ...checkout }: Checkout & { onClose: () => void }) {
+  const items = useCartStore((s) => s.items);
+  const refresh = useCartStore((s) => s.refresh);
+  const [live, setLive] = useState<LiveProducts | null>(null);
+
+  useEffect(() => {
+    let closed = false;
+    getLiveProducts([...new Set(useCartStore.getState().items.map((i) => i.productId))])
+      .then((products) => {
+        if (closed) return;
+        refresh(products);
+        setLive(products);
+      })
+      // Offline: the cart stays usable, only without raising quantities. The shop confirms stock in any case.
+      .catch(() => {});
+    return () => {
+      closed = true;
+    };
+  }, [refresh]);
+
+  if (items.length === 0) {
+    return (
+      <div className="flex flex-col items-start gap-4 px-4 py-8 text-[15px] leading-[1.8] lg:px-6">
+        <p>هنوز چیزی انتخاب نکرده‌اید.</p>
+        <button type="button" onClick={onClose} className="h-12 rounded-shop bg-ink px-5 font-bold text-white">
+          دیدن محصولات
+        </button>
+      </div>
+    );
+  }
+
+  const available = items.filter((i) => !live || liveStock(i, live) > 0);
+  return (
+    <>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 lg:px-6">
+        <ul>
+          {items.map((item) => (
+            <CartLine key={item.id} item={item} stock={live && liveStock(item, live)} />
+          ))}
+        </ul>
+        {available.length > 0 && !checkout.salesPaused && (
+          <div className="flex flex-col gap-2 pt-5">
+            <h3 className="text-sm font-bold">متن سفارش شما</h3>
+            <p className="select-text whitespace-pre-line rounded-shop bg-tile px-4 py-3.5 text-sm leading-[1.9]">
+              {orderText(available)}
+            </p>
+          </div>
+        )}
+      </div>
+      {available.length > 0 && (
+        <div className="flex flex-none flex-col gap-3 border-t border-line p-4 pb-[calc(16px+env(safe-area-inset-bottom))] lg:px-6 lg:pt-5">
+          <p className="flex items-baseline justify-between">
+            <span className="text-sm">جمع سبد</span>
+            <span className="text-xl font-extrabold">{formatToman(cartTotal(available))}</span>
+          </p>
+          {checkout.salesPaused ? <PausedCheckout {...checkout} /> : <SendOrder {...checkout} text={orderText(available)} />}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** `stock` is null until it has been checked. */
+function CartLine({ item, stock }: { item: CartItem; stock: number | null }) {
+  const removeItem = useCartStore((s) => s.removeItem);
+  const setQty = useCartStore((s) => s.setQty);
+  const gone = stock === 0;
+  const atMax = stock === null || item.qty >= stock;
+
+  return (
+    <li className="flex gap-3.5 border-b border-line py-4">
+      <span className={`relative h-28 w-[84px] flex-none overflow-hidden rounded-shop ${gone ? "opacity-50" : ""}`}>
+        <ProductPhoto src={item.image} alt="" iconKey="tag" iconSize={24} sizes="84px" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col justify-between">
+        <div className="flex justify-between gap-2">
+          <div className="text-sm leading-[1.6]">
+            <p className="font-semibold">{item.name}</p>
+            <p className="text-ink-soft">{sizeLabel(item.size)}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => removeItem(item.id)}
+            aria-label={`حذف ${item.name} از سبد`}
+            className="-ml-3 -mt-2.5 flex size-11 flex-none items-center justify-center text-ink-soft"
+          >
+            <X aria-hidden="true" size={18} strokeWidth={1.7} />
+          </button>
+        </div>
+        {gone ? (
+          <p className="text-sm font-semibold text-sale">تمام شد و در سفارش نمی‌آید.</p>
+        ) : (
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center rounded-shop border border-edge">
+              <button
+                type="button"
+                disabled={atMax}
+                onClick={() => setQty(item.id, item.qty + 1, stock ?? item.qty)}
+                aria-label="یکی بیشتر"
+                className="flex h-[42px] w-11 items-center justify-center disabled:text-ink-soft disabled:opacity-50"
+              >
+                <Plus aria-hidden="true" size={16} strokeWidth={1.8} />
+              </button>
+              <span className="min-w-5 text-center text-[15px] font-bold">{toFa(item.qty)}</span>
+              <button
+                type="button"
+                onClick={() => setQty(item.id, item.qty - 1, item.qty)}
+                aria-label={item.qty === 1 ? "حذف از سبد" : "یکی کمتر"}
+                className="flex h-[42px] w-11 items-center justify-center"
+              >
+                <Minus aria-hidden="true" size={16} strokeWidth={1.8} />
+              </button>
+            </div>
+            <p className="flex flex-col items-end text-sm leading-normal">
+              <span className="font-bold">{formatToman(item.price * item.qty)}</span>
+              {stock !== null && atMax && <span className="text-xs text-sale">آخرین موجودی</span>}
+            </p>
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Instagram accepts no text through a link, so sending takes two steps: copy, then open the chat and paste. */
+function SendOrder({ text, instagramHandle }: { text: string; instagramHandle: string }) {
+  const [copied, setCopied] = useState<{ text: string; ok: boolean } | null>(null);
+  // Changing the cart after copying makes the copied text wrong, so the button returns.
+  const current = copied?.text === text ? copied : null;
+
+  return (
+    <>
+      {current ? (
+        <a
+          href={instagramChatUrl(instagramHandle)}
+          target="_blank"
+          rel="noreferrer"
+          className="flex h-[54px] items-center justify-center rounded-shop bg-highlight text-base font-bold"
+        >
+          {current.ok ? "کپی شد. باز کردن دایرکت" : "باز کردن دایرکت"}
+        </a>
+      ) : (
+        <button
+          type="button"
+          onClick={async () => setCopied({ text, ok: await copyText(text) })}
+          className="h-[54px] rounded-shop bg-ink text-base font-bold text-white"
+        >
+          کپی متن سفارش
+        </button>
+      )}
+      <p role="status" className="text-[13px] leading-[1.7] text-ink-soft">
+        {current && !current.ok
+          ? "مرورگر اجازه کپی نداد. متن سفارش را از کادر بالا انتخاب و کپی کنید."
+          : current
+            ? "متن سفارش را در دایرکت بچسبانید و بفرستید."
+            : "پرداختی در سایت انجام نمی‌شود. فروشگاه موجودی را در دایرکت تأیید می‌کند."}
+      </p>
+    </>
+  );
+}
+
+function PausedCheckout({ salesPausedMessage, instagramHandle }: Checkout) {
+  return (
+    <>
+      <p className="whitespace-pre-line rounded-shop bg-tile px-4 py-3.5 text-sm leading-[1.9]">{salesPausedMessage}</p>
+      {instagramHandle && (
+        <a
+          href={instagramUrl(instagramHandle)}
+          target="_blank"
+          rel="noreferrer"
+          className="flex h-[54px] items-center justify-center gap-2 rounded-shop bg-ink text-base font-bold text-white"
+        >
+          پیام در اینستاگرام
+        </a>
+      )}
+    </>
   );
 }

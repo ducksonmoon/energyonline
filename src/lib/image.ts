@@ -33,6 +33,8 @@ export async function processProductImage(buffer: Buffer, contentType: string): 
   async function encode(pipeline: ReturnType<typeof sharp>): Promise<Buffer> {
     return pipeline
       .resize({ width: MAX_DIMENSION, height: MAX_DIMENSION, fit: "inside", withoutEnlargement: true })
+      // JPEG has no transparency and would turn a cut-out's background black.
+      .flatten({ background: "#ffffff" })
       .jpeg({ quality: JPEG_QUALITY })
       .toBuffer();
   }

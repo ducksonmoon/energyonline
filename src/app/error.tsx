@@ -10,26 +10,26 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
 
   return (
     <div
-      className="energy-root min-h-screen bg-[var(--bg)] text-[var(--ink)] flex flex-col items-center justify-center gap-4 px-5 text-center"
+      className="energy-root min-h-screen flex flex-col items-center justify-center gap-4 px-5 text-center"
       dir="rtl"
     >
-      <div className="text-sm tracking-wide text-[var(--brand-red)]">خطا</div>
-      <div className="text-2xl font-extrabold" style={{ fontFamily: "var(--font-lalezar)" }}>
-        یه مشکلی پیش اومد
+      <div className="text-sm text-sale">خطا</div>
+      <div className="text-2xl font-extrabold">
+        مشکلی پیش آمد
       </div>
-      <p className="text-sm text-[var(--ink-soft)] max-w-sm leading-7">
-        صفحه با خطا مواجه شد. می‌تونی دوباره امتحان کنی یا به صفحه اصلی برگردی.
+      <p className="text-sm text-ink-soft max-w-sm leading-7">
+        صفحه باز نشد. دوباره امتحان کنید یا به صفحه اصلی برگردید.
       </p>
       <div className="flex items-center gap-3 mt-2">
         <button
           onClick={reset}
-          className="inline-flex items-center justify-center rounded-full bg-[var(--ink)] text-[var(--bg)] px-5 py-2.5 text-sm font-bold cursor-pointer hover:opacity-90"
+          className="inline-flex items-center justify-center h-12 rounded-shop bg-ink px-5 text-[15px] font-bold text-white"
         >
           تلاش دوباره
         </button>
         <Link
           href="/"
-          className="inline-flex items-center justify-center rounded-full border border-[var(--line)] px-5 py-2.5 text-sm font-bold"
+          className="inline-flex items-center justify-center h-12 rounded-shop border border-ink px-5 text-[15px] font-bold"
         >
           صفحه اصلی
         </Link>
