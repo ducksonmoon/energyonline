@@ -25,7 +25,7 @@ export async function loginAction(_prevState: LoginState, formData: FormData): P
     password: formData.get("password"),
   });
   if (!parsed.success) {
-    return { error: "نام کاربری و رمز عبور را وارد کنید" };
+    return { error: "نام کاربری و رمز عبور رو وارد کن" };
   }
 
   const { username, password } = parsed.data;
@@ -33,17 +33,17 @@ export async function loginAction(_prevState: LoginState, formData: FormData): P
   const rateLimit = checkLoginRateLimit(username);
   if (!rateLimit.allowed) {
     const minutes = Math.max(1, Math.ceil(rateLimit.retryAfterMs / 60000));
-    return { error: `تلاش‌های ناموفق زیاد بود. ${toFa(minutes)} دقیقه دیگر دوباره امتحان کن` };
+    return { error: `تلاش‌های ناموفق زیاد بود. ${toFa(minutes)} دقیقه دیگه دوباره امتحان کن` };
   }
 
   const user = await db.adminUser.findUnique({ where: { username } });
   const passwordOk = await verifyPasswordConstantTime(password, user?.passwordHash ?? null);
   if (!user || !passwordOk) {
     recordFailedLogin(username);
-    return { error: "نام کاربری یا رمز عبور اشتباه است" };
+    return { error: "نام کاربری یا رمز عبور اشتباهه" };
   }
 
   clearLoginAttempts(username);
-  await createSession(user.id, user.username);
+  await createSession(user);
   redirect("/admin");
 }

@@ -1,16 +1,11 @@
 import "server-only";
-import { SignJWT, jwtVerify } from "jose";
+import { createHash } from "crypto";
+import { cache } from "react";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
-
-export const SESSION_COOKIE = "energy_admin_session";
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
-
-function getSecretKey() {
-  const secret = process.env.SESSION_SECRET;
-  if (!secret) throw new Error("SESSION_SECRET is not set");
-  return new TextEncoder().encode(secret);
-}
+import { redirect } from "next/navigation";
+import { db } from "@/lib/db";
+import { SESSION_COOKIE, SESSION_TTL_SECONDS, signSessionToken, verifySessionToken } from "@/lib/sessionToken";
 
 export async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, 10);
@@ -32,28 +27,13 @@ export async function verifyPasswordConstantTime(password: string, hash: string 
   return bcrypt.compare(password, hash ?? DUMMY_PASSWORD_HASH);
 }
 
-export type SessionPayload = { sub: string; username: string };
-
-export async function createSessionToken(payload: SessionPayload): Promise<string> {
-  return new SignJWT(payload)
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime(`${SESSION_TTL_SECONDS}s`)
-    .sign(getSecretKey());
+/** Changes with the password, so a new password ends every session opened with the old one. */
+function passwordMark(passwordHash: string): string {
+  return createHash("sha256").update(passwordHash).digest("base64url").slice(0, 16);
 }
 
-export async function verifySessionToken(token: string): Promise<SessionPayload | null> {
-  try {
-    const { payload } = await jwtVerify(token, getSecretKey());
-    if (typeof payload.sub !== "string" || typeof payload.username !== "string") return null;
-    return { sub: payload.sub, username: payload.username };
-  } catch {
-    return null;
-  }
-}
-
-export async function createSession(userId: string, username: string) {
-  const token = await createSessionToken({ sub: userId, username });
+export async function createSession(user: { id: string; username: string; passwordHash: string }) {
+  const token = await signSessionToken({ sub: user.id, pw: passwordMark(user.passwordHash) });
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE, token, {
     httpOnly: true,
@@ -69,11 +49,26 @@ export async function destroySession() {
   cookieStore.delete(SESSION_COOKIE);
 }
 
-export async function getSession(): Promise<SessionPayload | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE)?.value;
-  if (!token) return null;
-  return verifySessionToken(token);
+export type Session = { sub: string; username: string };
+
+/** The signed-in user. A deleted account or an old password's session no longer counts, however long its cookie still lasts. */
+export const getSession = cache(async (): Promise<Session | null> => {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const payload = token ? await verifySessionToken(token) : null;
+  const user = payload && (await db.adminUser.findUnique({ where: { id: payload.sub } }));
+  if (!user || payload.pw !== passwordMark(user.passwordHash)) return null;
+  return { sub: user.id, username: user.username };
+});
+
+/**
+ * The session, or the sign-in page. Every page and action of the panel calls
+ * it itself: moving between pages does not render the layout again, and the
+ * proxy only knows the cookie, not whether the account still exists.
+ */
+export async function requireAdmin(): Promise<Session> {
+  const session = await getSession();
+  if (!session) redirect("/admin/login");
+  return session;
 }
 
 const LOGIN_MAX_ATTEMPTS = 5;

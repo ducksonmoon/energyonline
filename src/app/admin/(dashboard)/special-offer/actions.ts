@@ -1,62 +1,33 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { revalidateStorefront } from "@/lib/revalidate";
+import { z } from "zod";
+import type { ActionResult } from "@/lib/actionResult";
+import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { revalidateStorefront } from "@/lib/revalidate";
+import { savePrices, type PriceChange } from "@/lib/savePrices";
 
-async function requireAdmin() {
-  const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
-}
+const schema = z.object({
+  flashSaleEnabled: z.boolean(),
+  flashSaleEndsAt: z.date().nullable(),
+  flashSaleTitle: z.string().trim().min(1, "عنوان بزرگ خالیه"),
+  flashSaleSubtitle: z.string().trim(),
+  flashSaleBannerText: z.string().trim().min(1, "متن بنر خالیه"),
+});
 
-export async function updateFlashSaleSettings(data: {
-  flashSaleEnabled: boolean;
-  flashSaleEndsAt: Date | null;
-  flashSaleTitle: string;
-  flashSaleSubtitle: string;
-  flashSaleBannerText: string;
-}) {
+export async function saveSpecialDay(
+  input: z.input<typeof schema> & { prices: PriceChange[] }
+): Promise<ActionResult> {
   await requireAdmin();
-  await db.storeSettings.upsert({
-    where: { id: 1 },
-    update: data,
-    create: { id: 1, ...data },
-  });
-  revalidateStorefront();
-  revalidatePath("/admin/special-offer");
-}
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { flashSaleEnabled, flashSaleEndsAt } = parsed.data;
+  if (flashSaleEnabled && !(flashSaleEndsAt && flashSaleEndsAt.getTime() > Date.now())) {
+    return { error: "برای روشن کردن روز ویژه، یک زمان پایان در آینده انتخاب کن" };
+  }
 
-export async function setProductFlashPrice(productId: string, flashPrice: number | null) {
-  await requireAdmin();
-  await db.product.update({ where: { id: productId }, data: { flashPrice } });
+  const result = await savePrices("flashPrice", input.prices);
+  if (result) return result;
+  await db.storeSettings.update({ where: { id: 1 }, data: parsed.data });
   revalidateStorefront();
-  revalidatePath("/admin/special-offer");
-  revalidatePath("/admin/products");
-}
-
-export async function bulkApplyFlashPercent(productIds: string[], percent: number) {
-  await requireAdmin();
-  if (productIds.length === 0 || percent <= 0 || percent >= 100) return;
-  const products = await db.product.findMany({ where: { id: { in: productIds } } });
-  await Promise.all(
-    products.map((p) =>
-      db.product.update({
-        where: { id: p.id },
-        data: { flashPrice: Math.round(p.basePrice * (1 - percent / 100)) },
-      })
-    )
-  );
-  revalidateStorefront();
-  revalidatePath("/admin/special-offer");
-  revalidatePath("/admin/products");
-}
-
-export async function bulkClearFlashPrice(productIds: string[]) {
-  await requireAdmin();
-  if (productIds.length === 0) return;
-  await db.product.updateMany({ where: { id: { in: productIds } }, data: { flashPrice: null } });
-  revalidateStorefront();
-  revalidatePath("/admin/special-offer");
-  revalidatePath("/admin/products");
 }

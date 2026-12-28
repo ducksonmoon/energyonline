@@ -1,358 +1,475 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, type ChangeEvent } from "react";
-import Image from "next/image";
-import Link from "next/link";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { PriceInput } from "@/components/admin/PriceInput";
-import { ImagePlusIcon, Loader2Icon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
-import { cn } from "@/lib/utils";
-import type { ProductFormState } from "@/app/admin/(dashboard)/products/actions";
-import type { ProductWithRelations } from "@/lib/queries";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useRouter } from "next/navigation";
+import { Minus, Plus, Trash2, X } from "lucide-react";
+import { createProduct, updateProduct } from "@/app/admin/(dashboard)/products/actions";
+import { MoneyInput } from "@/components/admin/MoneyInput";
+import { SaveBar } from "@/components/admin/SaveBar";
+import {
+  areaClass,
+  Choice,
+  Field,
+  fieldClass,
+  iconButton,
+  inputClass,
+  PageHead,
+  SectionTitle,
+  smallButton,
+  SwitchRow,
+} from "@/components/admin/ui";
+import { useSave } from "@/components/admin/useSave";
+import { ProductPhoto } from "@/components/storefront/ProductPhoto";
+import { commonSizes } from "@/lib/adminProduct";
+import { formatNumber, formatToman, parseNumber, toFa } from "@/lib/format";
+import { MIN_DESCRIPTION, productDescription, productTitle } from "@/lib/seo";
+import { formatSize, sizeKey, sortBySize } from "@/lib/sizes";
 
-type SizeRow = { size: string; stock: number };
+/** `was` is the stock the form was opened with, so that saving adds the difference to whatever is left by then. */
+type SizeRow = { size: string; stock: number; was: number | null };
+/** Saved photos have an id; new ones carry their file until the form is saved. */
+type Photo = { id: string; url: string; file?: File };
 
-/** The fields worth carrying into a new product duplicated from an existing
- * one. Size LABELS come along (the same batch is usually sized the same
- * way) but never stock counts, and never photos — a new batch has its own
- * real counts, and copying image records would point two products at the
- * same storage files. */
-export type ProductInitialValues = {
+type Values = {
   name: string;
   categoryId: string;
   description: string;
-  basePrice: number;
+  basePrice: number | null;
   discountPrice: number | null;
   flashPrice: number | null;
   isNew: boolean;
   featuredInHero: boolean;
-  sizes: string[];
+  sizes: SizeRow[];
+  photos: Photo[];
 };
 
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const MB = 1024 * 1024;
+/** Per photo, and for one save together: the server takes no more in one request. */
+const MAX_PHOTO = 5 * MB;
+const MAX_UPLOAD = 18 * MB;
+const RAIL_PLACES = 4;
+
 export function ProductForm({
+  productId,
   categories,
-  action,
-  product,
-  initialValues,
-  submitLabel,
+  railPicks,
+  copiedFrom,
+  initial,
 }: {
-  categories: { id: string; label: string }[];
-  action: (prevState: ProductFormState, formData: FormData) => Promise<ProductFormState>;
-  product?: ProductWithRelations;
-  initialValues?: ProductInitialValues;
-  submitLabel: string;
+  /** Not there yet for a new product. */
+  productId?: string;
+  categories: { id: string; label: string; iconKey: string }[];
+  /** How many other products are on the rail by hand. */
+  railPicks: number;
+  copiedFrom?: string;
+  initial: Values | null;
 }) {
-  const values = product ?? initialValues;
-  const [state, formAction, pending] = useActionState<ProductFormState, FormData>(action, undefined);
-  const [sizes, setSizes] = useState<SizeRow[]>(
-    product?.sizes.map((s) => ({ size: s.size, stock: s.stock })) ??
-      initialValues?.sizes.map((size) => ({ size, stock: 0 })) ?? [{ size: "", stock: 0 }]
+  const router = useRouter();
+  const [pending, save] = useSave();
+  const [saved] = useState<Values>(
+    () =>
+      initial ?? {
+        name: "",
+        categoryId: categories[0]?.id ?? "",
+        description: "",
+        basePrice: null,
+        discountPrice: null,
+        flashPrice: null,
+        isNew: true,
+        featuredInHero: false,
+        sizes: [],
+        photos: [],
+      }
   );
-  const [removedImageIds, setRemovedImageIds] = useState<string[]>([]);
-  const [categoryId, setCategoryId] = useState(values?.categoryId ?? categories[0]?.id ?? "");
+  const [values, setValues] = useState(saved);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [otherSize, setOtherSize] = useState("");
+  const change = (next: Partial<Values>) => setValues((v) => ({ ...v, ...next }));
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [newImages, setNewImages] = useState<File[]>([]);
-  const [newImagePreviews, setNewImagePreviews] = useState<string[]>([]);
+  const previews = useRef<string[]>([]);
+  useEffect(() => () => previews.current.forEach((url) => URL.revokeObjectURL(url)), []);
 
-  useEffect(() => {
-    // Revoke every staged preview URL on unmount so they don't leak.
-    return () => newImagePreviews.forEach((url) => URL.revokeObjectURL(url));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const { name, categoryId, basePrice, discountPrice, flashPrice, sizes, photos } = values;
+  const category = categories.find((c) => c.id === categoryId);
+  const iconKey = category?.iconKey ?? "tag";
+  const total = sizes.reduce((sum, s) => sum + s.stock, 0);
+  const dirty = JSON.stringify(values) !== JSON.stringify(saved) || (copiedFrom != null && !productId);
 
-  const remainingImages = product?.images.filter((img) => !removedImageIds.includes(img.id)) ?? [];
-  const cleanSizes = sizes.filter((s) => s.size.trim() !== "");
-  const totalImageCount = remainingImages.length + newImages.length;
+  const tooHigh = (price: number | null) =>
+    price != null && basePrice != null && price >= basePrice ? "باید کمتر از قیمت اصلی باشه" : null;
+  const percent = (price: number | null) =>
+    price != null && basePrice != null && price < basePrice ? `٪${toFa(Math.round((1 - price / basePrice) * 100))} تخفیف` : null;
+  const missing = !name.trim()
+    ? "نام محصول خالیه"
+    : !categoryId
+      ? "اول یک دسته‌بندی بساز"
+      : !basePrice
+        ? "قیمت اصلی خالیه"
+        : tooHigh(discountPrice) || tooHigh(flashPrice)
+          ? "قیمت‌های تخفیف باید کمتر از قیمت اصلی باشن"
+          : sizes.length === 0
+            ? "حداقل یک سایز اضافه کن"
+            : null;
 
-  function updateSize(index: number, patch: Partial<SizeRow>) {
-    setSizes((prev) => prev.map((s, i) => (i === index ? { ...s, ...patch } : s)));
+  function addPhotos(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    const good = files.filter((f) => PHOTO_TYPES.includes(f.type) && f.size <= MAX_PHOTO);
+    const uploading = [...photos.flatMap((p) => p.file ?? []), ...good].reduce((sum, f) => sum + f.size, 0);
+    if (uploading > MAX_UPLOAD) {
+      setPhotoError("حجم عکس‌ها با هم زیاده. چندتا رو ذخیره کن و بقیه رو بعد اضافه کن");
+      return;
+    }
+    setPhotoError(good.length < files.length ? "عکس باید jpg، png، webp یا gif و کمتر از ۵ مگابایت باشه" : null);
+    const added = good.map((file) => {
+      const url = URL.createObjectURL(file);
+      previews.current.push(url);
+      return { id: url, url, file };
+    });
+    change({ photos: [...photos, ...added] });
   }
-  function addSize() {
-    setSizes((prev) => [...prev, { size: "", stock: 0 }]);
+
+  const hasSize = (size: string) => sizes.some((s) => sizeKey(s.size) === sizeKey(size));
+  function addSize(size: string) {
+    if (!size.trim() || hasSize(size)) return;
+    // A size that was taken out and put back is still the saved one.
+    const before = saved.sizes.find((s) => sizeKey(s.size) === sizeKey(size));
+    change({ sizes: sortBySize([...sizes, before ? { ...before, stock: 0 } : { size: size.trim(), stock: 0, was: null }]) });
   }
-  function removeSize(index: number) {
-    setSizes((prev) => prev.filter((_, i) => i !== index));
+  const setStock = (size: string, stock: number) =>
+    change({ sizes: sizes.map((s) => (s.size === size ? { ...s, stock: Math.min(9999, Math.max(0, stock)) } : s)) });
+
+  function submit() {
+    const form = new FormData();
+    form.set("name", name);
+    form.set("categoryId", categoryId);
+    form.set("description", values.description);
+    form.set("basePrice", String(basePrice ?? ""));
+    form.set("discountPrice", String(discountPrice ?? ""));
+    form.set("flashPrice", String(flashPrice ?? ""));
+    if (values.isNew) form.set("isNew", "on");
+    if (values.featuredInHero) form.set("featuredInHero", "on");
+    form.set("sizes", JSON.stringify(sizes));
+    form.set("photos", JSON.stringify(photos.map((p) => (p.file ? null : p.id))));
+    for (const { file } of photos) if (file) form.append("images", file);
+    save(
+      () => (productId ? updateProduct(productId, form) : createProduct(form)),
+      productId ? "محصول ذخیره شد" : "محصول به فروشگاه اضافه شد",
+      () => router.push("/admin/products")
+    );
   }
 
-  function syncFileInput(files: File[]) {
-    if (!fileInputRef.current) return;
-    const dt = new DataTransfer();
-    files.forEach((f) => dt.items.add(f));
-    fileInputRef.current.files = dt.files;
-  }
-
-  function handleFilesSelected(e: ChangeEvent<HTMLInputElement>) {
-    // A native file input's FileList is replaced (not merged) every time the
-    // user opens the picker again, so we merge onto our own running list and
-    // sync it back to the input rather than trusting e.target.files directly.
-    const picked = Array.from(e.target.files ?? []);
-    if (picked.length === 0) return;
-    const merged = [...newImages, ...picked];
-    setNewImages(merged);
-    setNewImagePreviews((prev) => [...prev, ...picked.map((f) => URL.createObjectURL(f))]);
-    syncFileInput(merged);
-  }
-
-  function removeNewImage(index: number) {
-    URL.revokeObjectURL(newImagePreviews[index]);
-    const files = newImages.filter((_, i) => i !== index);
-    setNewImages(files);
-    setNewImagePreviews((prev) => prev.filter((_, i) => i !== index));
-    syncFileInput(files);
-  }
+  const discounted = discountPrice != null && basePrice != null && discountPrice < basePrice;
+  const price = (discounted ? discountPrice : basePrice) ?? 0;
 
   return (
-    <form action={formAction} className="max-w-5xl space-y-6">
-      <input type="hidden" name="sizes" value={JSON.stringify(cleanSizes)} readOnly />
-      <input type="hidden" name="removeImageIds" value={JSON.stringify(removedImageIds)} readOnly />
+    <>
+      <PageHead
+        title={productId ? "ویرایش محصول" : "محصول جدید"}
+        back="/admin/products"
+        note={copiedFrom && <span className="hidden lg:inline">کپی از «{copiedFrom}»، بدون عکس و موجودی</span>}
+      />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>اطلاعات محصول</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="name">نام محصول</Label>
-                <Input id="name" name="name" defaultValue={values?.name} required disabled={pending} />
-              </div>
+      <div className="grid items-start gap-x-16 gap-y-9 lg:grid-cols-[minmax(0,1fr)_240px]">
+        <div className="flex min-w-0 flex-col *:border-line *:not-first:border-t *:not-first:pt-6 *:pb-7">
+          <section aria-labelledby="photos">
+            <SectionTitle id="photos">عکس‌ها</SectionTitle>
+            <p className="pb-3 text-sm leading-[1.8] text-ink-soft">
+              عکس اول روی کارت و رگال می‌آد. پس‌زمینه سفید بهترین نتیجه رو می‌ده.
+            </p>
+            <ul className="grid max-w-[560px] grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2.5">
+              {photos.map((photo, i) => (
+                <li key={photo.id} className="relative aspect-[3/4] overflow-hidden rounded-shop bg-tile">
+                  {photo.file ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- a local preview, which next/image cannot load
+                    <img src={photo.url} alt={`عکس ${toFa(i + 1)}`} className="photo-blend size-full object-contain p-[7%]" />
+                  ) : (
+                    <ProductPhoto src={photo.url} alt={`عکس ${toFa(i + 1)}`} iconKey={iconKey} sizes="140px" />
+                  )}
+                  {i === 0 ? (
+                    <span className="absolute bottom-2 right-2 rounded-shop-inner bg-white px-2 text-xs font-semibold leading-6">
+                      عکس اصلی
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => change({ photos: [photo, ...photos.filter((p) => p !== photo)] })}
+                      aria-label={`عکس ${toFa(i + 1)} بیاد اول`}
+                      className="absolute bottom-0 right-0 flex h-11 items-end px-2 pb-2"
+                    >
+                      <span className="rounded-shop-inner bg-white px-2 text-xs font-semibold leading-6">بیاد اول</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => change({ photos: photos.filter((p) => p !== photo) })}
+                    aria-label={`حذف عکس ${toFa(i + 1)}`}
+                    className={`absolute left-0 top-0 ${iconButton}`}
+                  >
+                    <span className="flex size-7 items-center justify-center rounded-shop-inner bg-white">
+                      <X aria-hidden="true" size={15} strokeWidth={2} />
+                    </span>
+                  </button>
+                </li>
+              ))}
+              <li>
+                <label className="flex aspect-[3/4] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-shop border border-dashed border-field text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-offset-2">
+                  <Plus aria-hidden="true" size={22} strokeWidth={1.8} />
+                  افزودن عکس
+                  <input type="file" accept={PHOTO_TYPES.join()} multiple onChange={addPhotos} className="sr-only" />
+                </label>
+              </li>
+            </ul>
+            {photoError && (
+              <p role="alert" className="pt-2 text-[13px] text-sale">
+                {photoError}
+              </p>
+            )}
+          </section>
 
-              <div className="space-y-2">
-                <Label>دسته‌بندی</Label>
-                <Select
-                  name="categoryId"
-                  items={categories.map((c) => ({ value: c.id, label: c.label }))}
-                  value={categoryId}
-                  onValueChange={(v) => setCategoryId(String(v))}
-                  disabled={pending}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="انتخاب دسته‌بندی" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {categories.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+          <section aria-label="مشخصات" className="flex flex-col gap-4">
+            <SectionTitle>مشخصات</SectionTitle>
+            <Field label="نام محصول">
+              <input
+                value={name}
+                onChange={(e) => change({ name: e.target.value })}
+                placeholder="مثلا هودی زیپ‌دار"
+                className={inputClass}
+              />
+            </Field>
+            <Choice
+              label="دسته‌بندی"
+              value={categoryId}
+              onChange={(id) => change({ categoryId: id })}
+              options={categories.map((c) => ({ value: c.id, label: c.label }))}
+            />
+            <Field label="توضیحات" optional hint="جنس، فرم و جزئیات. گوگل هم محصول رو از روی همین متن می‌شناسه.">
+              <textarea
+                value={values.description}
+                onChange={(e) => change({ description: e.target.value })}
+                rows={3}
+                className={areaClass}
+              />
+            </Field>
+          </section>
 
-              <div className="space-y-2">
-                <Label htmlFor="description">
-                  توضیحات <span className="text-muted-foreground font-normal">(اختیاری)</span>
-                </Label>
-                <Textarea id="description" name="description" defaultValue={values?.description} rows={4} disabled={pending} />
-              </div>
-
-              <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
-                <Label htmlFor="isNew" className="cursor-pointer">
-                  نشان «تازه رسیده»
-                </Label>
-                <Switch id="isNew" name="isNew" defaultChecked={values?.isNew} disabled={pending} />
-              </div>
-
-              <div className="flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5">
-                <div className="space-y-1">
-                  <Label htmlFor="featuredInHero" className="cursor-pointer">
-                    نمایش روی رگال صفحه اصلی
-                  </Label>
-                  <p className="text-xs text-muted-foreground">
-                    رگال جای ۴ محصول موجود داره. اگه کمتر انتخاب کنی، بقیه‌ش خودکار پر می‌شه
-                  </p>
-                </div>
-                <Switch
-                  id="featuredInHero"
-                  name="featuredInHero"
-                  defaultChecked={values?.featuredInHero}
-                  disabled={pending}
+          <section aria-label="قیمت" className="flex flex-col gap-4">
+            <SectionTitle>قیمت</SectionTitle>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="قیمت اصلی">
+                <MoneyInput value={basePrice} onChange={(v) => change({ basePrice: v })} />
+              </Field>
+              <Field label="قیمت با تخفیف" error={tooHigh(discountPrice)} hint={percent(discountPrice)}>
+                <MoneyInput
+                  value={discountPrice}
+                  onChange={(v) => change({ discountPrice: v || null })}
+                  invalid={!!tooHigh(discountPrice)}
+                  placeholder="بدون تخفیف"
                 />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>قیمت‌گذاری</CardTitle>
-              <CardDescription>مبلغ‌ها به تومان</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="basePrice">قیمت پایه</Label>
-                  <PriceInput id="basePrice" name="basePrice" defaultValue={values?.basePrice} required />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="discountPrice">قیمت با تخفیف</Label>
-                  <PriceInput
-                    id="discountPrice"
-                    name="discountPrice"
-                    defaultValue={values?.discountPrice ?? undefined}
-                    placeholder="بدون تخفیف"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="flashPrice">قیمت روز تخفیف ویژه</Label>
-                <PriceInput
-                  id="flashPrice"
-                  name="flashPrice"
-                  defaultValue={values?.flashPrice ?? undefined}
+              </Field>
+              <Field
+                label="قیمت روز ویژه"
+                error={tooHigh(flashPrice)}
+                hint={percent(flashPrice) ?? "فقط وقتی روز ویژه روشنه"}
+              >
+                <MoneyInput
+                  value={flashPrice}
+                  onChange={(v) => change({ flashPrice: v || null })}
+                  invalid={!!tooHigh(flashPrice)}
                   placeholder="خارج از روز ویژه"
                 />
-                <p className="text-xs text-muted-foreground">
-                  وقتی کمپین «روز تخفیف ویژه» فعاله، این قیمت جای قیمت با تخفیف عادی رو می‌گیره
-                </p>
-              </div>
-            </CardContent>
-          </Card>
+              </Field>
+            </div>
+          </section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>سایزها و موجودی</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {sizes.length > 0 && (
-                <div className="hidden grid-cols-[1fr_1fr_auto] gap-2 px-1 text-xs text-muted-foreground sm:grid">
-                  <span>سایز</span>
-                  <span>موجودی</span>
-                  <span className="w-7" />
-                </div>
-              )}
-              <div className="space-y-2">
-                {sizes.map((s, i) => (
-                  <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-center gap-2 rounded-lg border p-2 sm:border-0 sm:p-0">
-                    <Input
-                      placeholder="مثلا M"
-                      aria-label="سایز"
-                      value={s.size}
-                      onChange={(e) => updateSize(i, { size: e.target.value })}
-                      disabled={pending}
+          <section id="sizes" aria-label="سایز و موجودی" className="flex scroll-mt-14 flex-col gap-4">
+            <SectionTitle note={<span className="text-[15px] text-ink-mid">جمع {toFa(total)} عدد</span>}>سایز و موجودی</SectionTitle>
+            {sizes.length === 0 && <p className="text-ink-mid">هنوز سایزی نداره. از دکمه‌های پایین یکی رو اضافه کن.</p>}
+            <ul className="max-w-[460px]">
+              {sizes.map(({ size, stock }) => (
+                <li key={size} className="flex min-h-[60px] items-center gap-3 border-b border-line">
+                  <span className={`flex-1 text-[17px] font-bold ${stock === 0 ? "text-ink-soft line-through" : ""}`}>
+                    {formatSize(size)}
+                  </span>
+                  <div className="flex items-center">
+                    <Stepper label={`یکی کمتر از ${formatSize(size)}`} disabled={stock === 0} onClick={() => setStock(size, stock - 1)}>
+                      <Minus aria-hidden="true" size={16} strokeWidth={2} />
+                    </Stepper>
+                    <input
+                      value={toFa(stock)}
+                      onChange={(e) => setStock(size, parseNumber(e.target.value) ?? 0)}
+                      onFocus={(e) => e.target.select()}
+                      inputMode="numeric"
+                      aria-label={`موجودی ${formatSize(size)}`}
+                      className="h-11 w-14 bg-transparent text-center text-[17px] font-bold"
                     />
-                    <Input
-                      type="number"
-                      min={0}
-                      placeholder="موجودی"
-                      aria-label="موجودی"
-                      value={s.stock}
-                      onChange={(e) => updateSize(i, { stock: Number(e.target.value) })}
-                      disabled={pending}
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => removeSize(i)}
-                      disabled={pending}
-                      aria-label="حذف سایز"
-                    >
-                      <Trash2Icon />
-                    </Button>
+                    <Stepper label={`یکی بیشتر از ${formatSize(size)}`} onClick={() => setStock(size, stock + 1)}>
+                      <Plus aria-hidden="true" size={16} strokeWidth={2} />
+                    </Stepper>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => change({ sizes: sizes.filter((s) => s.size !== size) })}
+                    aria-label={`حذف سایز ${formatSize(size)}`}
+                    className={iconButton}
+                  >
+                    <Trash2 aria-hidden="true" size={19} strokeWidth={1.8} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap items-center gap-2">
+              {commonSizes(iconKey)
+                .filter((size) => !hasSize(size))
+                .map((size) => (
+                  <button
+                    key={size}
+                    type="button"
+                    onClick={() => addSize(size)}
+                    aria-label={`افزودن سایز ${formatSize(size)}`}
+                    className={smallButton}
+                  >
+                    {formatSize(size)} +
+                  </button>
                 ))}
-              </div>
-              <Button type="button" variant="outline" size="sm" onClick={addSize} disabled={pending}>
-                <PlusIcon />
-                افزودن سایز
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>تصاویر</CardTitle>
-              <CardDescription>
-                اولین تصویر، تصویر اصلی و تصویر روی رگاله. عکس با پس‌زمینه سفید بهترین نتیجه رو می‌ده
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {totalImageCount > 0 && (
-                <div className="grid grid-cols-3 gap-3">
-                  {remainingImages.map((img) => (
-                    <div key={img.id} className="relative aspect-square overflow-hidden rounded-lg border">
-                      <Image src={img.url} alt="" fill sizes="120px" className="object-cover" />
-                      <button
-                        type="button"
-                        onClick={() => setRemovedImageIds((prev) => [...prev, img.id])}
-                        disabled={pending}
-                        aria-label="حذف تصویر"
-                        className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        <XIcon className="size-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                  {newImagePreviews.map((url, i) => (
-                    <div key={url} className="relative aspect-square overflow-hidden rounded-lg border border-dashed">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- local blob: preview, next/image can't optimize these */}
-                      <img src={url} alt="" className="absolute inset-0 h-full w-full object-cover" />
-                      <span className="absolute bottom-1 right-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">
-                        جدید
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => removeNewImage(i)}
-                        disabled={pending}
-                        aria-label="حذف تصویر"
-                        className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        <XIcon className="size-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <label
-                htmlFor="images"
-                className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed p-6 text-center transition-colors hover:bg-muted/50 has-disabled:pointer-events-none has-disabled:opacity-50"
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addSize(otherSize);
+                  setOtherSize("");
+                }}
+                className="flex gap-2"
               >
-                <ImagePlusIcon className="size-6 text-muted-foreground" />
-                <span className="text-sm font-medium">افزودن تصویر</span>
-                <span className="text-xs text-muted-foreground">می‌تونی چند تصویر با هم انتخاب کنی</span>
-              </label>
-              <input
-                ref={fileInputRef}
-                id="images"
-                name="images"
-                type="file"
-                accept="image/*"
-                multiple
-                onChange={handleFilesSelected}
-                disabled={pending}
-                className="sr-only"
+                <input
+                  value={otherSize}
+                  onChange={(e) => setOtherSize(e.target.value)}
+                  aria-label="سایز دیگه"
+                  placeholder="سایز دیگه"
+                  className={`${fieldClass} h-11 max-w-32`}
+                />
+                {otherSize.trim() && (
+                  <button type="submit" disabled={hasSize(otherSize)} className={smallButton}>
+                    افزودن
+                  </button>
+                )}
+              </form>
+            </div>
+          </section>
+
+          <section aria-label="توی گوگل" className="flex flex-col gap-4">
+            <div>
+              <SectionTitle>توی گوگل</SectionTitle>
+              <p className="text-sm leading-[1.8] text-ink-soft">
+                {values.description.trim().length < MIN_DESCRIPTION
+                  ? "خودکار ساخته می‌شه. با یک توضیح کامل‌تر محصول راحت‌تر پیدا می‌شه."
+                  : "خودکار از مشخصات بالا ساخته می‌شه و با تغییر قیمت و موجودی به‌روز می‌شه."}
+              </p>
+            </div>
+            <div className="max-w-[560px] rounded-shop bg-tile px-[18px] py-4">
+              <div className="text-lg font-bold">{productTitle({ name: name.trim() || "نام محصول" })} | انرژی</div>
+              <div className="text-sm text-ink-mid">
+                {productDescription({
+                  name,
+                  description: values.description.trim(),
+                  price,
+                  sizes,
+                  catLabel: category?.label ?? "",
+                })}
+              </div>
+            </div>
+          </section>
+
+          <section aria-label="نمایش در سایت" className="flex flex-col">
+            <SectionTitle>نمایش در سایت</SectionTitle>
+            <div className="divide-y divide-line *:py-3">
+              <SwitchRow
+                label="نشان «جدید»"
+                note="روی عکس کارت محصول می‌آد."
+                checked={values.isNew}
+                onChange={(isNew) => change({ isNew })}
               />
-            </CardContent>
-          </Card>
+              <SwitchRow
+                label="رگال صفحه اصلی"
+                note={
+                  railPicks >= RAIL_PLACES
+                    ? `رگال ${toFa(RAIL_PLACES)} جا داره و ${toFa(railPicks)} محصول دیگه هم انتخاب شدن. همه با هم جا نمی‌شن.`
+                    : `رگال جای ${toFa(RAIL_PLACES)} محصول موجود داره. جاهای خالی خودکار پر می‌شن.`
+                }
+                checked={values.featuredInHero}
+                onChange={(featuredInHero) => change({ featuredInHero })}
+              />
+            </div>
+          </section>
         </div>
+
+        <aside aria-label="پیش‌نمایش" className="hidden flex-col gap-2.5 lg:sticky lg:top-8 lg:flex">
+          <SectionTitle>توی فروشگاه</SectionTitle>
+          <div className="relative aspect-[3/4] overflow-hidden rounded-shop bg-tile">
+            {photos[0]?.file ? (
+              // eslint-disable-next-line @next/next/no-img-element -- a local preview, which next/image cannot load
+              <img src={photos[0].url} alt="" className="photo-blend size-full object-contain p-[7%]" />
+            ) : (
+              <ProductPhoto src={photos[0]?.url ?? null} alt="" iconKey={iconKey} sizes="240px" />
+            )}
+            {(total === 0 || discounted || values.isNew) && (
+              <span
+                className={`absolute right-2 top-2 rounded-shop-inner bg-white px-2 py-0.5 text-[13px] font-extrabold ${discounted && total > 0 ? "text-sale" : ""}`}
+              >
+                {total === 0 ? "ناموجود" : discounted ? percent(discountPrice)?.replace(" تخفیف", "") : "جدید"}
+              </span>
+            )}
+          </div>
+          <div className="text-sm leading-[1.7]">
+            <div className="font-semibold">{name.trim() || "نام محصول"}</div>
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <span>{price > 0 ? formatToman(price) : "قیمت"}</span>
+              {discounted && <s className="text-[13px] text-ink-soft">{formatNumber(basePrice)}</s>}
+            </div>
+            <div className="flex flex-wrap gap-x-2.5 text-[13px]">
+              {sizes.map(({ size, stock }) => (
+                <span key={size} className={stock === 0 ? "text-ink-soft line-through" : ""}>
+                  {formatSize(size)}
+                </span>
+              ))}
+            </div>
+          </div>
+        </aside>
       </div>
 
-      <div className="flex flex-col-reverse items-stretch justify-end gap-3 border-t pt-6 sm:flex-row sm:items-center">
-        {state?.error && <p className="text-sm text-destructive sm:me-auto">{state.error}</p>}
-        <Link
-          href="/admin/products"
-          aria-disabled={pending}
-          className={cn(buttonVariants({ variant: "outline" }), "sm:w-auto", pending && "pointer-events-none opacity-50")}
-        >
-          انصراف
-        </Link>
-        <Button type="submit" disabled={pending} className="sm:w-auto">
-          {pending && <Loader2Icon className="animate-spin" />}
-          {pending ? "در حال ذخیره..." : submitLabel}
-        </Button>
-      </div>
-    </form>
+      <SaveBar
+        dirty={dirty}
+        pending={pending}
+        error={dirty ? missing : null}
+        idle={productId ? "همه چیز ذخیره‌ست" : ""}
+        label={productId ? "ذخیره محصول" : "افزودن به فروشگاه"}
+        onCancel={() => router.push("/admin/products")}
+        onSave={submit}
+      />
+    </>
+  );
+}
+
+function Stepper({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex size-11 items-center justify-center rounded-shop border border-field bg-white disabled:border-edge disabled:text-ink-soft"
+    >
+      {children}
+    </button>
   );
 }

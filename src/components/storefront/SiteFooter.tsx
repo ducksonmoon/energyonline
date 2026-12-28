@@ -6,7 +6,7 @@ import { instagramUrl, telegramUrl } from "@/lib/order";
 
 const link = "flex min-h-11 items-center underline-offset-4 hover:underline";
 
-export function SiteFooter({ settings }: { settings: StoreSettings }) {
+export function SiteFooter({ settings, tagline }: { settings: StoreSettings; tagline: string }) {
   const hours = [
     ["شنبه تا چهارشنبه", settings.hoursWeekday],
     ["پنج‌شنبه", settings.hoursThursday],
@@ -25,7 +25,7 @@ export function SiteFooter({ settings }: { settings: StoreSettings }) {
             sizes="150px"
             className="h-[22px] w-auto"
           />
-          <p>انتخاب‌شده برای شما، از ترکیه.</p>
+          {tagline && <p>{tagline}</p>}
         </div>
 
         <div>

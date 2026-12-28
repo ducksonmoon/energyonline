@@ -76,6 +76,7 @@ model StoreSettings {
   gridDensity     String    @default("comfortable")
   showCountdown   Boolean   @default(true)
   discountEndsAt  DateTime?
+  city            String    @default("ساری")
   address         String    @default("ساری، خیابان فرهنگ")
   /// "باز کردن در گوگل‌مپ" link under the footer's embedded map — a Google
   /// Maps place/share link (short links like maps.app.goo.gl work fine),
@@ -105,6 +106,17 @@ model StoreSettings {
   /// is replaced with salesPausedMessage instead of the Instagram-DM CTA.
   salesPaused        Boolean @default(true)
   salesPausedMessage String  @default("متاسفیم درحال حاضر امکان فروش از طریق سایت وجود ندارد، به زودی مشکل حل می‌شود.\nمی‌توانید سفارش را از طریق پیج ما یا خرید حضوری در فروشگاه انجام بدید.")
+
+  /// The homepage's title and description in search results and shared links.
+  /// Every other page's are written from its own content, see src/lib/seo.ts.
+  siteTitle          String @default("انرژی | پوشاک اورجینال ترکیه")
+  siteDescription    String @default("پوشاک اورجینال ترکیه در ساری. هر چه در سایت می‌بینید، همین حالا در فروشگاه انرژی موجود است.")
+  /// Proves to Google Search Console that the site belongs to the shop.
+  googleVerification String @default("")
+
+  /// The shop's own wording (questions, order steps, size guide, ...). Shape
+  /// and defaults are in src/lib/siteTexts.ts; null means all defaults.
+  siteTexts Json?
 }
 
 model AdminUser {

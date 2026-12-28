@@ -16,16 +16,19 @@ import type { StoreSettings } from "@/generated/prisma";
 import { toFa } from "@/lib/format";
 import type { ProductVM } from "@/lib/productViewModel";
 import { DEFAULT_QUERY, listProducts, pickRail, type ShopCategory, type ShopSort } from "@/lib/shop";
+import type { SiteTexts } from "@/lib/siteTexts";
 import { sizeOptions } from "@/lib/sizes";
 import { useMySizes, useShopUi } from "@/store/shop";
 
 export function StorefrontApp({
   settings,
+  texts,
   categories,
   products,
   flashActive,
 }: {
   settings: StoreSettings;
+  texts: SiteTexts;
   categories: ShopCategory[];
   products: ProductVM[];
   flashActive: boolean;
@@ -83,6 +86,7 @@ export function StorefrontApp({
   return (
     <ShopShell
       settings={settings}
+      texts={texts}
       categories={categories}
       activeCategory={category}
       list={{
@@ -100,7 +104,7 @@ export function StorefrontApp({
       banner={flashActive && <FlashSaleBanner endsAt={settings.flashSaleEndsAt} bannerText={settings.flashSaleBannerText} />}
     >
       <main>
-        <HeroRail products={rail} mySizes={mySizes} catalogue={products} />
+        <HeroRail products={rail} mySizes={mySizes} catalogue={products} city={settings.city} />
 
         {flashActive && (
           <FlashSaleSection
@@ -182,11 +186,12 @@ export function StorefrontApp({
         <div className="border-t border-line">
           <div className="shop-wrap grid gap-x-20 gap-y-10 py-8 lg:grid-cols-[1fr_1.4fr] lg:py-16">
             <OrderSteps
+              steps={texts.steps}
               salesPaused={settings.salesPaused}
               salesPausedMessage={settings.salesPausedMessage}
               instagramHandle={settings.instagramHandle}
             />
-            <FaqSection />
+            <FaqSection faqs={texts.faqs} />
           </div>
         </div>
       </main>

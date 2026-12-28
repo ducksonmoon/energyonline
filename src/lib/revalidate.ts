@@ -1,11 +1,10 @@
 import { revalidatePath } from "next/cache";
 
 /**
- * Refreshes every cached page of the shop. A product page also shows the
- * categories, the cart's checkout step and other products, so a change to any
- * of them concerns all product pages, not just the one that was edited.
+ * Refreshes every cached page. Any page of the shop shows the categories, the
+ * cart's checkout step and other products, and takes its title from the
+ * settings, so a change concerns them all, not just the one that was edited.
  */
 export function revalidateStorefront() {
-  revalidatePath("/");
-  revalidatePath("/product/[id]", "page");
+  revalidatePath("/", "layout");
 }

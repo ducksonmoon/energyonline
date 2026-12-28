@@ -7,10 +7,10 @@ and store settings.
 ## Stack
 
 - **Next.js 16** (App Router, Turbopack) + **React 19** + **TypeScript**
-- **Tailwind CSS v4** + **shadcn/ui** (base-ui primitives) for the admin dashboard
+- **Tailwind CSS v4**; the shop and the admin panel share one look (`.energy-root` in `globals.css`)
 - **Prisma 7** + **SQLite** (via `@prisma/adapter-better-sqlite3` driver adapter)
-- Custom **JWT session auth** (`jose` + `bcryptjs`) for the single admin login — no external auth
-  service required
+- Custom **JWT session auth** (`jose` + `bcryptjs`) for the staff accounts — no external auth service
+  required
 - **Zustand** (persisted to `localStorage`) for the client-side cart
 
 ## Getting started
@@ -33,8 +33,10 @@ Open [http://localhost:3000](http://localhost:3000) for the storefront and
 
 - `src/app/page.tsx` — storefront (Server Component data fetch + `StorefrontApp` client island)
 - `src/app/admin/login` — admin login (outside the auth guard)
-- `src/app/admin/(dashboard)` — overview, products, discounts, categories, settings (route group,
-  guarded by `src/proxy.ts` + a server-side session check in its layout)
+- `src/app/category/[key]` — one page per category, plus `/category/offers` for discounted products
+- `src/app/admin/(dashboard)` — the admin panel (route group). `src/proxy.ts` turns away requests
+  without a session cookie; every page and action also calls `requireAdmin()`, which checks that the
+  account still exists and that its password is still the one the session was opened with
 - `src/lib` — `db.ts` (Prisma singleton), `auth.ts` (sessions), `queries.ts`, `derived.ts` /
   `format.ts` (stock/price/Persian-numeral helpers), `productViewModel.ts`
 - `src/components/storefront` / `src/components/admin` — UI split by app area
@@ -48,7 +50,7 @@ Open [http://localhost:3000](http://localhost:3000) for the storefront and
   and into the clothes rail (`.photo-blend` in `globals.css`), so no cut-outs are needed; any other
   backdrop shows up as a rectangle.
 - The rail at the top of the homepage holds four products that are in stock: the ones ticked
-  "نمایش روی رگال صفحه اصلی" in the admin first, then one from each category (`pickRail` in
+  "رگال صفحه اصلی" in the admin first, then one from each category (`pickRail` in
   `src/lib/shop.ts`).
 - The cart has no checkout flow by design — matching the original store concept, orders are
   coordinated via Instagram DM: the cart copies the order as text and opens the shop's chat
@@ -113,13 +115,21 @@ bucket's public base URL, or a custom domain pointed at it) and re-run the workf
 unset for local dev — uploads then fall back to local disk, which is fine there since `next dev`
 doesn't have this problem.
 
-**SEO**: each product has its own indexable page at `/product/[id]` (proper `<title>`/description,
-Open Graph + Twitter cards, JSON-LD `Product` schema), plus `/sitemap.xml` and `/robots.txt`
-(`/admin` is excluded from both). All of it needs an absolute site URL to be correct — canonical
-links, the sitemap, and social-share image previews are otherwise relative/broken. That URL is
-derived automatically from `PUBLIC_DOMAIN` (see TLS above), so **SEO only really works once you
-have a real domain** — a self-signed IP address won't rank or preview properly regardless of the
-metadata.
+**SEO** needs no work per product. Every product and every category with products in it has its own
+page with a title, description, share image, canonical link and JSON-LD built from what is entered in
+the panel (`src/lib/seo.ts`), and `/sitemap.xml` lists them all with their photos and the time of
+their last change, sales included. `/admin` and pages that do not exist are kept out. The panel's
+"گوگل" page shows what is still missing, lists products that lack a photo or a description, and holds
+the home page's title, its description and the Search Console code.
+
+What has to be done once, outside the code:
+
+1. Set `PUBLIC_DOMAIN` (see TLS above) and deploy. Without a domain there are no canonical links and
+   the sitemap stays empty: a bare IP address with a self-signed certificate cannot be indexed.
+2. In [Search Console](https://search.google.com/search-console) add the site as a "URL prefix"
+   property, choose the "HTML tag" method, and paste the tag into the panel's "گوگل" page.
+3. Submit `sitemap.xml` under "Sitemaps" there. Google reads it again by itself from then on; when
+   and where a page shows up is Google's decision.
 
 ## Traffic & reliability
 

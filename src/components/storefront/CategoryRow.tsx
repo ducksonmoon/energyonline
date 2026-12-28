@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
+import { inPlace } from "@/components/storefront/inPlace";
 import { ProductPhoto } from "@/components/storefront/ProductPhoto";
-import type { ShopCategory } from "@/lib/shop";
+import { categoryHref, type ShopCategory } from "@/lib/shop";
 
-/** Categories with a picture, for phones. Wider screens have them in the header. */
+/** Categories with a picture, for phones. Wider screens have them in the header. With `onSelect` a tap filters the list in place. */
 export function CategoryRow({
   categories,
   active,
@@ -11,18 +13,18 @@ export function CategoryRow({
 }: {
   categories: ShopCategory[];
   active: string;
-  onSelect: (key: string) => void;
+  onSelect?: (key: string) => void;
 }) {
   return (
-    <div role="group" aria-label="دسته‌ها" className="no-scrollbar flex gap-2.5 overflow-x-auto px-4 pb-1 pt-4 lg:hidden">
+    <nav aria-label="دسته‌ها، با عکس" className="no-scrollbar flex gap-2.5 overflow-x-auto px-4 pb-1 pt-4 lg:hidden">
       {categories.map((c) => {
         const on = c.key === active;
         return (
-          <button
+          <Link
             key={c.key}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onSelect(c.key)}
+            href={categoryHref(c.key)}
+            aria-current={on ? "true" : undefined}
+            onClick={(e) => inPlace(e, onSelect && (() => onSelect(c.key)))}
             className={`flex w-[66px] flex-none flex-col items-center gap-[5px] text-[13px] ${on ? "font-extrabold" : ""}`}
           >
             <span className="relative block size-[66px] overflow-hidden rounded-shop">
@@ -37,9 +39,9 @@ export function CategoryRow({
             <span className={`max-w-full truncate border-b-2 leading-[1.7] ${on ? "border-ink" : "border-transparent"}`}>
               {c.label}
             </span>
-          </button>
+          </Link>
         );
       })}
-    </div>
+    </nav>
   );
 }

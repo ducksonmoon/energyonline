@@ -1,230 +1,182 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CategoryIcon } from "@/components/storefront/CategoryIcon";
-import { ICON_OPTIONS } from "@/lib/icons";
-import { createCategory, updateCategory, deleteCategory } from "@/app/admin/(dashboard)/categories/actions";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
+import { createCategory, deleteCategory, saveCategories } from "@/app/admin/(dashboard)/categories/actions";
+import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
+import { SaveBar } from "@/components/admin/SaveBar";
+import { Field, iconButton, inputClass, PageHead, primaryButton, SectionTitle, selectClass, Thumb } from "@/components/admin/ui";
+import { useChanges } from "@/components/admin/useChanges";
+import { useSave } from "@/components/admin/useSave";
+import { toFa } from "@/lib/format";
+import { FALLBACK_ICON_KEY, ICON_OPTIONS } from "@/lib/icons";
 
-type CategoryRow = { id: string; key: string; label: string; iconKey: string; sortOrder: number };
+type Category = { id: string; label: string; iconKey: string; count: number; image: string | null };
+type Edit = { label: string; iconKey: string };
 
-export function CategoriesManager({ categories }: { categories: CategoryRow[] }) {
-  const [rows, setRows] = useState(categories);
-  const [pending, startTransition] = useTransition();
-  const [newKey, setNewKey] = useState("");
-  const [newLabel, setNewLabel] = useState("");
-  const [newIcon, setNewIcon] = useState(ICON_OPTIONS[0].key);
+const EMPTY = { label: "", key: "", iconKey: FALLBACK_ICON_KEY };
 
-  function patchRow(id: string, patch: Partial<CategoryRow>) {
-    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
-  }
+export function CategoriesManager({ categories }: { categories: Category[] }) {
+  const router = useRouter();
+  const [pending, save] = useSave();
+  const [deleting, setDeleting] = useState<Category | null>(null);
+  const [fresh, setFresh] = useState(EMPTY);
+  const { draft, dirty, change, reset } = useChanges({
+    order: categories.map((c) => c.id),
+    edits: {} as Record<string, Edit>,
+  });
 
-  function saveRow(row: CategoryRow) {
-    startTransition(async () => {
-      const res = await updateCategory(row.id, { label: row.label, iconKey: row.iconKey, sortOrder: row.sortOrder });
-      if (res?.error) toast.error(res.error);
-      else toast.success("دسته‌بندی به‌روزرسانی شد");
-    });
-  }
+  // Categories added or deleted in the meantime are followed; the rest keeps the drafted order.
+  const rank = (c: Category) => (draft.order.includes(c.id) ? draft.order.indexOf(c.id) : categories.length);
+  const rows = [...categories].sort((a, b) => rank(a) - rank(b)).map((c) => ({ ...c, ...draft.edits[c.id] }));
 
-  function removeRow(id: string) {
-    if (!confirm("این دسته‌بندی حذف بشه؟")) return;
-    startTransition(async () => {
-      const res = await deleteCategory(id);
-      if (res?.error) toast.error(res.error);
-      else {
-        setRows((prev) => prev.filter((r) => r.id !== id));
-        toast.success("دسته‌بندی حذف شد");
-      }
-    });
-  }
-
-  function addCategory() {
-    if (!newKey.trim() || !newLabel.trim()) {
-      toast.error("کلید و عنوان رو وارد کن");
-      return;
-    }
-    startTransition(async () => {
-      const res = await createCategory({
-        key: newKey.trim(),
-        label: newLabel.trim(),
-        iconKey: newIcon,
-        sortOrder: rows.length,
-      });
-      if (res?.error) {
-        toast.error(res.error);
-      } else {
-        toast.success("دسته‌بندی اضافه شد");
-        setNewKey("");
-        setNewLabel("");
-        window.location.reload();
-      }
-    });
+  const edit = ({ id, label, iconKey }: Category, next: Partial<Edit>) =>
+    change({ edits: { ...draft.edits, [id]: { label, iconKey, ...next } } });
+  function move(index: number, step: number) {
+    const order = rows.map((r) => r.id);
+    order.splice(index + step, 0, ...order.splice(index, 1));
+    change({ order });
   }
 
   return (
-    <div className="space-y-4">
-      {/* Mobile: a card per category — icon/title/key/order/actions don't fit a 5-col table on a narrow screen. */}
-      <div className="space-y-3 sm:hidden">
-        {rows.map((row) => (
-          <div key={row.id} className="rounded-xl border bg-card p-4 space-y-3">
-            <div className="flex items-center gap-2">
-              <Select
-                items={ICON_OPTIONS.map((o) => ({ value: o.key, label: o.label }))}
-                value={row.iconKey}
-                onValueChange={(v) => patchRow(row.id, { iconKey: String(v) })}
-              >
-                <SelectTrigger className="w-14 shrink-0">
-                  <CategoryIcon iconKey={row.iconKey} size={18} />
-                </SelectTrigger>
-                <SelectContent>
-                  {ICON_OPTIONS.map((o) => (
-                    <SelectItem key={o.key} value={o.key}>
-                      <span className="flex items-center gap-2">
-                        <CategoryIcon iconKey={o.key} size={16} /> {o.label}
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Input
-                value={row.label}
-                onChange={(e) => patchRow(row.id, { label: e.target.value })}
-                className="flex-1"
-              />
-            </div>
-            <div className="flex items-center gap-3 text-xs text-muted-foreground">
-              <span>کلید: {row.key}</span>
-              <label className="flex items-center gap-1.5">
-                ترتیب:
-                <Input
-                  type="number"
-                  value={row.sortOrder}
-                  onChange={(e) => patchRow(row.id, { sortOrder: Number(e.target.value) })}
-                  className="w-16"
+    <>
+      <PageHead title="دسته‌بندی‌ها" back="/admin/more" />
+
+      <div className="max-w-[820px]">
+        <p className="pb-3 text-sm text-ink-soft">
+          ترتیب همین لیست توی فروشگاه دیده می‌شه. «نوع» اندازه لباس روی رگال و سایزهای پیشنهادی رو مشخص می‌کنه.
+        </p>
+        <ul>
+          {rows.map((c, i) => (
+            <li key={c.id} className="flex items-center gap-3 border-t border-line py-2.5">
+              <Thumb src={c.image} iconKey={c.iconKey} />
+              <div className="grid min-w-0 flex-1 items-center gap-x-4 gap-y-1.5 lg:grid-cols-[1fr_160px_140px]">
+                <input
+                  value={c.label}
+                  onChange={(e) => edit(c, { label: e.target.value })}
+                  aria-label={`عنوان ${categories.find((x) => x.id === c.id)?.label}`}
+                  className={`${inputClass} font-semibold`}
                 />
-              </label>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => saveRow(row)} disabled={pending} className="flex-1">
-                ذخیره
-              </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => removeRow(row.id)} disabled={pending}>
-                حذف
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
+                <TypeSelect label={`نوع ${c.label}`} value={c.iconKey} onChange={(iconKey) => edit(c, { iconKey })} />
+                <span className="text-[13px] text-ink-soft">
+                  {c.count > 0 ? `${toFa(c.count)} محصول` : "خالیه، توی سایت نیست"}
+                </span>
+              </div>
+              <div className="flex flex-none flex-col lg:flex-row">
+                <button
+                  type="button"
+                  disabled={i === 0}
+                  onClick={() => move(i, -1)}
+                  aria-label={`${c.label} بره بالاتر`}
+                  className={iconButton}
+                >
+                  <ArrowUp aria-hidden="true" size={20} strokeWidth={1.8} />
+                </button>
+                <button
+                  type="button"
+                  disabled={i === rows.length - 1}
+                  onClick={() => move(i, 1)}
+                  aria-label={`${c.label} بره پایین‌تر`}
+                  className={iconButton}
+                >
+                  <ArrowDown aria-hidden="true" size={20} strokeWidth={1.8} />
+                </button>
+              </div>
+              <button type="button" onClick={() => setDeleting(c)} aria-label={`حذف ${c.label}`} className={`${iconButton} -mx-2`}>
+                <Trash2 aria-hidden="true" size={19} strokeWidth={1.8} />
+              </button>
+            </li>
+          ))}
+        </ul>
 
-      {/* Desktop/tablet: full table */}
-      <div className="hidden rounded-xl border bg-card sm:block">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-10">آیکون</TableHead>
-              <TableHead>عنوان</TableHead>
-              <TableHead>کلید</TableHead>
-              <TableHead className="w-20">ترتیب</TableHead>
-              <TableHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((row) => (
-              <TableRow key={row.id}>
-                <TableCell>
-                  <Select
-                    items={ICON_OPTIONS.map((o) => ({ value: o.key, label: o.label }))}
-                    value={row.iconKey}
-                    onValueChange={(v) => patchRow(row.id, { iconKey: String(v) })}
-                  >
-                    <SelectTrigger className="w-16">
-                      <CategoryIcon iconKey={row.iconKey} size={18} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ICON_OPTIONS.map((o) => (
-                        <SelectItem key={o.key} value={o.key}>
-                          <span className="flex items-center gap-2">
-                            <CategoryIcon iconKey={o.key} size={16} /> {o.label}
-                          </span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </TableCell>
-                <TableCell>
-                  <Input
-                    value={row.label}
-                    onChange={(e) => patchRow(row.id, { label: e.target.value })}
-                    className="w-36"
-                  />
-                </TableCell>
-                <TableCell className="text-muted-foreground">{row.key}</TableCell>
-                <TableCell>
-                  <Input
-                    type="number"
-                    value={row.sortOrder}
-                    onChange={(e) => patchRow(row.id, { sortOrder: Number(e.target.value) })}
-                    className="w-16"
-                  />
-                </TableCell>
-                <TableCell>
-                  <div className="flex gap-1">
-                    <Button type="button" size="sm" variant="outline" onClick={() => saveRow(row)} disabled={pending}>
-                      ذخیره
-                    </Button>
-                    <Button type="button" size="sm" variant="ghost" onClick={() => removeRow(row.id)} disabled={pending}>
-                      حذف
-                    </Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-
-      <div className="rounded-xl border bg-card p-4 space-y-3">
-        <div className="font-medium text-sm">افزودن دسته‌بندی جدید</div>
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1">
-            <div className="text-xs text-muted-foreground">کلید (انگلیسی)</div>
-            <Input value={newKey} onChange={(e) => setNewKey(e.target.value)} placeholder="accessories" className="w-40" />
-          </div>
-          <div className="space-y-1">
-            <div className="text-xs text-muted-foreground">عنوان فارسی</div>
-            <Input value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="اکسسوری" className="w-40" />
-          </div>
-          <div className="space-y-1">
-            <div className="text-xs text-muted-foreground">آیکون</div>
-            <Select
-              items={ICON_OPTIONS.map((o) => ({ value: o.key, label: o.label }))}
-              value={newIcon}
-              onValueChange={(v) => setNewIcon(String(v))}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            save(() => createCategory(fresh), `دسته‌بندی «${fresh.label.trim()}» اضافه شد`, () => setFresh(EMPTY));
+          }}
+          className="flex flex-col gap-4 border-t border-line py-6"
+        >
+          <SectionTitle>دسته‌بندی جدید</SectionTitle>
+          <div className="grid items-start gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+            <Field label="عنوان فارسی">
+              <input
+                value={fresh.label}
+                onChange={(e) => setFresh({ ...fresh, label: e.target.value })}
+                placeholder="اکسسوری"
+                className={inputClass}
+              />
+            </Field>
+            <Field label="کلید انگلیسی" hint="آدرس صفحه‌اش می‌شه و بعدا عوض نمی‌شه">
+              <input
+                dir="ltr"
+                value={fresh.key}
+                onChange={(e) => setFresh({ ...fresh, key: e.target.value.toLowerCase().replace(/\s+/g, "-") })}
+                placeholder="accessories"
+                className={inputClass}
+              />
+            </Field>
+            <Field label="نوع">
+              <TypeSelect value={fresh.iconKey} onChange={(iconKey) => setFresh({ ...fresh, iconKey })} />
+            </Field>
+            <button
+              type="submit"
+              disabled={pending || !fresh.label.trim() || !fresh.key.trim()}
+              className={`${primaryButton} sm:mt-[26px]`}
             >
-              <SelectTrigger className="w-36">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ICON_OPTIONS.map((o) => (
-                  <SelectItem key={o.key} value={o.key}>
-                    <span className="flex items-center gap-2">
-                      <CategoryIcon iconKey={o.key} size={16} /> {o.label}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              افزودن
+            </button>
           </div>
-          <Button type="button" onClick={addCategory} disabled={pending}>
-            + افزودن
-          </Button>
-        </div>
+        </form>
       </div>
-    </div>
+
+      <SaveBar
+        dirty={dirty}
+        pending={pending}
+        error={rows.some((c) => !c.label.trim()) ? "عنوان دسته‌بندی خالیه" : null}
+        onCancel={reset}
+        onSave={() =>
+          save(
+            () => saveCategories(rows.map(({ id, label, iconKey }) => ({ id, label, iconKey }))),
+            "دسته‌بندی‌ها ذخیره شد",
+            reset
+          )
+        }
+      />
+
+      {deleting &&
+        (deleting.count > 0 ? (
+          <ConfirmDialog
+            title={`«${deleting.label}» هنوز محصول داره`}
+            confirm="دیدن محصولات"
+            onClose={() => setDeleting(null)}
+            onConfirm={() => router.push("/admin/products")}
+          >
+            اول {toFa(deleting.count)} محصولش رو به یک دسته دیگه ببر یا حذف کن.
+          </ConfirmDialog>
+        ) : (
+          <ConfirmDialog
+            title={`دسته‌بندی «${deleting.label}» حذف بشه؟`}
+            confirm="حذف دسته‌بندی"
+            pending={pending}
+            onClose={() => setDeleting(null)}
+            onConfirm={() => save(() => deleteCategory(deleting.id), "دسته‌بندی حذف شد", () => setDeleting(null))}
+          >
+            محصولی توش نیست و چیز دیگه‌ای پاک نمی‌شه.
+          </ConfirmDialog>
+        ))}
+    </>
+  );
+}
+
+function TypeSelect({ label, value, onChange }: { label?: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={selectClass}>
+      {ICON_OPTIONS.map((o) => (
+        <option key={o.key} value={o.key}>
+          {o.label}
+        </option>
+      ))}
+    </select>
   );
 }
