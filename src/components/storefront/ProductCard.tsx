@@ -3,20 +3,27 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
+import { ColorDot } from "@/components/storefront/ColorDot";
 import { ProductPhoto } from "@/components/storefront/ProductPhoto";
 import { useAddToCart } from "@/components/storefront/useAddToCart";
+import { colorPhotos, pieceLabel, shownColor, type ProductColor } from "@/lib/colors";
 import type { ProductVM } from "@/lib/productViewModel";
 import { toFa } from "@/lib/format";
-import { mySizesInStock } from "@/lib/shop";
-import { formatSize, sizeLabel } from "@/lib/sizes";
+import { mySizesInStock, productHref } from "@/lib/shop";
+import { formatSize } from "@/lib/sizes";
+
+/** More dots than this would break into a second line on a phone. */
+const MAX_DOTS = 6;
 
 export function ProductCard({
   product,
   mySizes = [],
+  search,
   eager,
 }: {
   product: ProductVM;
   mySizes?: string[];
+  search?: string;
   eager?: boolean;
 }) {
   const [choosing, setChoosing] = useState(false);
@@ -24,10 +31,19 @@ export function ProductCard({
   const plus = useRef<HTMLButtonElement>(null);
   const addToCart = useAddToCart();
 
-  const href = `/product/${product.id}`;
+  const { colors } = product;
+  const manyColors = colors.length > 1;
+  const [picked, setPicked] = useState<ProductColor | null>(null);
+  const color = (picked && colors.find((c) => c.id === picked.id)) ?? shownColor(colors, mySizes, search);
+  // The product's page opens in the same color by itself, unless it was picked or searched for here.
+  const href = productHref(product.id, color === shownColor(colors, mySizes) ? "" : color.name);
+  const photo = colorPhotos(colors, color).photos[0] ?? null;
   const soldOut = product.totalStock === 0;
   const mine = mySizesInStock(product, mySizes);
-  const oneTap = mine.length === 1 ? mine[0] : null;
+  // One tap is enough only when there is a single piece it can mean.
+  const choices = colors.flatMap((c) => mySizesInStock(c, mySizes));
+  const oneTap = choices.length === 1 && mySizesInStock(color, mySizes).length === 1 ? choices[0] : null;
+  const onSale = colors.filter((c) => c.totalStock > 0);
 
   useEffect(() => {
     if (!choosing) return;
@@ -41,7 +57,7 @@ export function ProductCard({
 
   function finishChoosing(size?: string) {
     setChoosing(false);
-    if (size) addToCart(product, size);
+    if (size) addToCart(product, color, size);
     requestAnimationFrame(() => plus.current?.focus({ preventScroll: true }));
   }
 
@@ -56,7 +72,7 @@ export function ProductCard({
       >
         <Link href={href} tabIndex={-1} aria-hidden="true" className="absolute inset-0">
           <ProductPhoto
-            src={product.image}
+            src={photo}
             alt={product.name}
             iconKey={product.iconKey}
             sizes="(min-width: 1440px) 340px, (min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
@@ -71,9 +87,11 @@ export function ProductCard({
           <button
             ref={plus}
             type="button"
-            onClick={() => (oneTap ? addToCart(product, oneTap) : setChoosing(true))}
+            onClick={() => (oneTap ? addToCart(product, color, oneTap) : setChoosing(true))}
             aria-label={
-              oneTap ? `افزودن ${product.name} ${sizeLabel(oneTap)} به سبد` : `انتخاب سایز ${product.name}`
+              oneTap
+                ? `افزودن ${product.name}، ${pieceLabel(color.name, oneTap)} به سبد`
+                : `انتخاب ${onSale.length > 1 ? "رنگ و " : ""}سایز ${product.name}`
             }
             className={`absolute bottom-2 left-2 flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-shop px-3 text-[15px] font-extrabold ${oneTap ? "bg-highlight" : "bg-white"}`}
           >
@@ -85,10 +103,29 @@ export function ProductCard({
         {choosing && (
           <div
             role="group"
-            aria-label={`سایز ${product.name}`}
+            aria-label={`${onSale.length > 1 ? "رنگ و " : ""}سایز ${product.name}`}
             className="absolute inset-x-2 bottom-2 flex flex-wrap rounded-shop bg-white p-1"
           >
-            {product.sizes
+            {onSale.length > 1 && (
+              <div className="flex basis-full flex-wrap border-b border-line pb-1">
+                {onSale.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-label={c.name}
+                    title={c.name}
+                    aria-pressed={c === color}
+                    onClick={() => setPicked(c)}
+                    className="flex h-11 min-w-9 flex-auto items-center justify-center rounded-shop-inner hover:bg-tile"
+                  >
+                    <span className={`flex rounded-full p-[3px] ${c === color ? "ring-2 ring-ink" : ""}`}>
+                      <ColorDot hex={c.hex} photo={c.images[0]} size={20} />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {color.sizes
               .filter((s) => s.stock > 0)
               .map(({ size }) => (
                 <button
@@ -96,7 +133,7 @@ export function ProductCard({
                   data-size
                   type="button"
                   onClick={() => finishChoosing(size)}
-                  aria-label={`افزودن ${sizeLabel(size)} به سبد`}
+                  aria-label={`افزودن ${pieceLabel(color.name, size)} به سبد`}
                   className="h-11 min-w-[30px] flex-auto whitespace-nowrap rounded-shop-inner px-1 text-[15px] font-bold hover:bg-tile"
                 >
                   {formatSize(size)}
@@ -114,6 +151,19 @@ export function ProductCard({
           <span>{product.priceFa}</span>
           {product.originalPriceFa && <s className="text-[13px] text-ink-soft">{product.originalPriceFa}</s>}
         </p>
+        {manyColors && (
+          <p className="flex items-center gap-1.5 py-0.5">
+            <span className="sr-only">رنگ‌ها: {colors.map((c) => c.name).join("، ")}</span>
+            {colors.slice(0, MAX_DOTS).map((c) => (
+              <ColorDot key={c.id} hex={c.hex} photo={c.images[0]} faded={c.totalStock === 0} />
+            ))}
+            {colors.length > MAX_DOTS && (
+              <span aria-hidden="true" className="text-[13px] text-ink-soft">
+                +{toFa(colors.length - MAX_DOTS)}
+              </span>
+            )}
+          </p>
+        )}
         <p className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[13px]">
           {product.sizes.map(({ size, stock }) =>
             stock > 0 ? (

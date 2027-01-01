@@ -3,17 +3,24 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
+import { ColorDot } from "@/components/storefront/ColorDot";
 import { ProductGallery } from "@/components/storefront/ProductGallery";
+import { ProductPhoto } from "@/components/storefront/ProductPhoto";
 import { useAddToCart } from "@/components/storefront/useAddToCart";
+import { replaceAddress, useAddress } from "@/components/storefront/useAddress";
+import { colorPhotos, pieceLabel, shownColor, type ProductColor } from "@/lib/colors";
 import type { ProductVM } from "@/lib/productViewModel";
 import { toFa } from "@/lib/format";
-import { categoryHref, obviousSize } from "@/lib/shop";
+import { categoryHref, obviousSize, productHref } from "@/lib/shop";
 import type { SiteTexts } from "@/lib/siteTexts";
-import { formatSize, sizeLabel } from "@/lib/sizes";
+import { formatSize, sizeKey } from "@/lib/sizes";
 import { useMySizes } from "@/store/shop";
 
 /** The size guide is for clothes; these have no chest, waist or length. */
 const NO_SIZE_GUIDE = ["shoes", "socks", "bag", "backpack", "accessories", "watch", "glasses", "perfume"];
+
+/** How many pieces there are of a size in this color, whichever way it is written there. */
+const inColor = (color: ProductColor, size: string) => color.sizes.find((s) => sizeKey(s.size) === sizeKey(size));
 
 export function ProductView({
   product,
@@ -29,11 +36,23 @@ export function ProductView({
   const sizeButtons = useRef<HTMLDivElement>(null);
   const addToCart = useAddToCart();
 
+  const { colors } = product;
+  const wanted = new URLSearchParams(useAddress()).get("color");
+  // The address holds the chosen color, so that the link opens in it for someone else too.
+  const color = colors.find((c) => c.name === wanted) ?? shownColor(colors, mySizes);
+  const { photos, of } = colorPhotos(colors, color);
+
   const soldOut = product.totalStock === 0;
-  const size = chosen ?? obviousSize(product, mySizes);
+  const chosenHere = chosen && inColor(color, chosen);
+  const size = chosenHere && chosenHere.stock > 0 ? chosenHere.size : obviousSize(color, mySizes);
+
+  function choose(next: ProductColor, nextSize: string | null = chosen) {
+    setChosen(nextSize);
+    replaceAddress(productHref(product.id, next.name));
+  }
 
   function buy() {
-    if (size) return addToCart(product, size);
+    if (size) return addToCart(product, color, size);
     // Nothing chosen yet: take the shopper to the choice instead of refusing.
     const first = sizeButtons.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
     first?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -53,7 +72,13 @@ export function ProductView({
       </nav>
 
       <div className="lg:grid lg:grid-cols-[1.5fr_minmax(0,1fr)] lg:items-start lg:gap-[72px]">
-        <ProductGallery product={product} />
+        <ProductGallery
+          key={color.id}
+          photos={photos}
+          name={colors.length > 1 ? `${product.name} ${of ?? color.name}` : product.name}
+          iconKey={product.iconKey}
+          note={of && `عکس رنگ ${of}`}
+        />
 
         <div className="flex max-w-[640px] flex-col px-4 pb-8 pt-[18px] max-lg:mx-auto lg:max-w-[480px] lg:p-0">
           <h1 className="order-1 text-xl font-extrabold leading-[1.6] lg:text-[32px] lg:leading-normal">
@@ -69,14 +94,64 @@ export function ProductView({
             )}
           </p>
 
+          {color.name && (
+            <div className="order-2 mt-4 lg:mt-5">
+              <p className="text-sm">
+                رنگ: <strong>{color.name}</strong>
+              </p>
+              {colors.length > 1 && (
+                <div role="group" aria-label="رنگ" className="flex flex-wrap gap-2 pt-2">
+                  {colors.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-pressed={c === color}
+                      aria-label={c.totalStock > 0 ? c.name : `${c.name}، ناموجود`}
+                      title={c.name}
+                      onClick={() => choose(c)}
+                      className={`relative h-[72px] w-[54px] overflow-hidden rounded-shop border ${
+                        c === color ? "border-ink ring-1 ring-ink" : "border-edge hover:border-ink"
+                      } ${c.totalStock === 0 ? "opacity-45" : ""}`}
+                    >
+                      {c.images[0] ? (
+                        <ProductPhoto src={c.images[0]} alt="" iconKey={product.iconKey} iconSize={20} sizes="54px" />
+                      ) : (
+                        <span className="flex size-full items-center justify-center">
+                          <ColorDot hex={c.hex} size={26} />
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           <div
             ref={sizeButtons}
             role="group"
             aria-label="سایز"
             className="order-2 mt-4 grid grid-cols-[repeat(auto-fit,minmax(68px,1fr))] gap-2 lg:mt-5"
           >
-            {product.sizes.map(({ size: s, stock }) => {
-              const on = s === size;
+            {product.sizes.map(({ size: s }) => {
+              const stock = inColor(color, s)?.stock ?? 0;
+              const on = size != null && sizeKey(s) === sizeKey(size);
+              // Sold out in this color but not in another: a tap goes there instead of ending here.
+              const other = stock === 0 && colors.find((c) => (inColor(c, s)?.stock ?? 0) > 0);
+              if (other) {
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => choose(other, s)}
+                    aria-label={`سایز ${formatSize(s)} در رنگ ${color.name} تمام شده. دیدن رنگ ${other.name}`}
+                    className="flex h-[60px] min-w-0 flex-col items-center justify-center rounded-shop border border-dashed border-[#bdbbb6] bg-white px-1 leading-normal hover:border-ink"
+                  >
+                    <span className="text-base font-bold text-ink-soft line-through">{formatSize(s)}</span>
+                    <span className="max-w-full truncate text-xs">در {other.name}</span>
+                  </button>
+                );
+              }
               return (
                 <button
                   key={s}
@@ -110,7 +185,7 @@ export function ProductView({
                 size && !soldOut ? "bg-ink text-white" : "bg-line text-ink-mid"
               }`}
             >
-              {soldOut ? "فعلاً ناموجود است" : size ? `افزودن ${sizeLabel(size)} به سبد` : "یک سایز انتخاب کنید"}
+              {soldOut ? "فعلاً ناموجود است" : size ? `افزودن ${pieceLabel(color.name, size)} به سبد` : "یک سایز انتخاب کنید"}
             </button>
           </div>
 

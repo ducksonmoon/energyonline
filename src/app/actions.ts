@@ -16,7 +16,10 @@ export async function getLiveProducts(productIds: string[]): Promise<LiveProduct
   return Object.fromEntries(
     products.map((p) => [
       p.id,
-      { price: effectivePrice(p, flashActive), stock: Object.fromEntries(p.sizes.map((s) => [s.size, s.stock])) },
+      {
+        price: effectivePrice(p, flashActive),
+        stock: p.sizes.map(({ colorId, size, stock }) => ({ colorId, size, stock })),
+      },
     ])
   );
 }

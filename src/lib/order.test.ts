@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { instagramChatUrl, instagramUrl, orderText } from "./order";
 
-const line = { id: "1", productId: "p", image: null };
+const line = { id: "1", productId: "p", colorId: null, colorName: "", image: null };
 
 describe("orderText", () => {
   it("lists quantity, name and size on each line and the total at the end", () => {
@@ -13,6 +13,11 @@ describe("orderText", () => {
     ).toBe(
       "سلام، این سفارش من است:\n• ۱ عدد کاپشن بمبر، سایز M\n• ۲ عدد جوراب، سایز ۳۹ تا ۴۱\nجمع: ۳٬۶۳۰٬۰۰۰ تومان"
     );
+  });
+
+  it("names the color of what comes in several", () => {
+    const red = { ...line, name: "هودی", colorId: "c1", colorName: "قرمز", size: "M", price: 1000, qty: 1 };
+    expect(orderText([red])).toContain("• ۱ عدد هودی، قرمز، سایز M");
   });
 });
 

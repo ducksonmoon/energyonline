@@ -17,7 +17,7 @@ export type { CartItem };
 
 type CartState = {
   items: CartItem[];
-  /** `maxQty` is the caller's current known stock for this product+size. */
+  /** `maxQty` is the caller's current known stock of this color and size. */
   addItem: (item: AddCartItemInput, maxQty: number) => AddCartItemResult;
   setQty: (id: string, qty: number, maxQty: number) => void;
   removeItem: (id: string) => void;
@@ -40,7 +40,7 @@ export const useCartStore = create<CartState>()(
     {
       name: "energy-cart",
       partialize: (state) => ({ items: state.items }),
-      version: 1,
+      version: 2,
       migrate: (persisted) => {
         const raw = (persisted as { items?: unknown[] } | undefined)?.items ?? [];
         return { items: mergeLegacyCartItems(raw, () => crypto.randomUUID()) };

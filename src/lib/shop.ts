@@ -35,7 +35,12 @@ export function categoryHref(key: string): string {
   return key === DEFAULT_QUERY.category ? "/" : `/category/${encodeURIComponent(key)}`;
 }
 
-/** The product's in-stock sizes that fit any of the shopper's own sizes. */
+/** A product's page, opened in this color. The address carries its name, so the link can be shared. */
+export function productHref(productId: string, colorName = ""): string {
+  return `/product/${productId}${colorName && `?${new URLSearchParams({ color: colorName })}`}`;
+}
+
+/** The in-stock sizes of a product, or of one of its colors, that fit any of the shopper's own sizes. */
 export function mySizesInStock(product: Pick<ProductVM, "sizes">, mySizes: string[]): string[] {
   return product.sizes.filter((s) => s.stock > 0 && mySizes.some((mine) => sizeFits(s.size, mine))).map((s) => s.size);
 }
@@ -49,12 +54,13 @@ export function obviousSize(product: Pick<ProductVM, "sizes">, mySizes: string[]
 }
 
 export function listProducts(products: ProductVM[], query: ShopQuery, mySizes: string[]): ProductVM[] {
-  const text = query.search.trim().toLowerCase();
+  const words = query.search.toLowerCase().split(/\s+/).filter(Boolean);
   const list = products.filter(
     (p) =>
       (query.category === "all" || (query.category === OFFERS.key ? p.isOffer : p.categoryKey === query.category)) &&
       (mySizes.length === 0 || mySizesInStock(p, mySizes).length > 0) &&
-      (!text || p.name.toLowerCase().includes(text) || p.catLabel.toLowerCase().includes(text))
+      // Word by word, so that "هودی قرمز" finds the hoodie that comes in red.
+      words.every((word) => [p.name, p.catLabel, ...p.colors.map((c) => c.name)].join(" ").toLowerCase().includes(word))
   );
   const byPrice = query.sort === "low" ? 1 : query.sort === "high" ? -1 : 0;
   // Sold-out products stay visible, but never ahead of something that can be bought.
@@ -64,13 +70,13 @@ export function listProducts(products: ProductVM[], query: ShopQuery, mySizes: s
 }
 
 /**
- * What hangs on the rail. It promises "in the shop right now", so sold-out
- * products never do. The admin's own picks come first, then products with a
- * photo, one per category before a second from the same one.
+ * What hangs on the rail: only what is in stock, and nothing the admin took
+ * off. The admin's own picks come first, then products with a photo, one per
+ * category before a second from the same one.
  */
 export function pickRail(products: ProductVM[], mySizes: string[], limit = 4): ProductVM[] {
   const available = products.filter(
-    (p) => p.totalStock > 0 && (mySizes.length === 0 || mySizesInStock(p, mySizes).length > 0)
+    (p) => p.totalStock > 0 && !p.offRail && (mySizes.length === 0 || mySizesInStock(p, mySizes).length > 0)
   );
   const seen = new Map<string, number>();
   const ranked = [...available]

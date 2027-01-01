@@ -2,14 +2,24 @@
 
 import { useRef, useState } from "react";
 import { ProductPhoto } from "@/components/storefront/ProductPhoto";
-import type { ProductVM } from "@/lib/productViewModel";
 import { toFa } from "@/lib/format";
 
 /** Swipe on a phone, thumbnails beside it on a wide screen. Both move the same strip of photos. */
-export function ProductGallery({ product }: { product: ProductVM }) {
+export function ProductGallery({
+  photos: given,
+  name,
+  iconKey,
+  note,
+}: {
+  photos: string[];
+  name: string;
+  iconKey: string;
+  /** What has to be known about the photos, shown on top of them. */
+  note?: string | null;
+}) {
   const strip = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
-  const photos: (string | null)[] = product.images.length > 0 ? product.images : [null];
+  const photos: (string | null)[] = given.length > 0 ? given : [null];
 
   function show(i: number) {
     const photo = strip.current?.children[i] as HTMLElement | undefined;
@@ -31,8 +41,8 @@ export function ProductGallery({ product }: { product: ProductVM }) {
             <div key={i} className="relative w-full flex-none snap-center">
               <ProductPhoto
                 src={src}
-                alt={photos.length > 1 ? `${product.name}، عکس ${toFa(i + 1)}` : product.name}
-                iconKey={product.iconKey}
+                alt={photos.length > 1 ? `${name}، عکس ${toFa(i + 1)}` : name}
+                iconKey={iconKey}
                 iconSize={72}
                 sizes="(min-width: 1440px) 820px, (min-width: 1024px) 58vw, 100vw"
                 eager={i === 0}
@@ -40,6 +50,9 @@ export function ProductGallery({ product }: { product: ProductVM }) {
             </div>
           ))}
         </div>
+        {note && (
+          <p className="absolute right-4 top-4 rounded-shop-inner bg-white px-2.5 py-1 text-[13px] font-semibold">{note}</p>
+        )}
         {photos.length > 1 && (
           <div aria-hidden="true" className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5 lg:hidden">
             {photos.map((_, i) => (
@@ -59,7 +72,7 @@ export function ProductGallery({ product }: { product: ProductVM }) {
               aria-current={i === index ? "true" : undefined}
               className={`relative h-20 w-[60px] overflow-hidden rounded-shop border ${i === index ? "border-ink" : "border-transparent"}`}
             >
-              <ProductPhoto src={src} alt="" iconKey={product.iconKey} iconSize={20} sizes="60px" />
+              <ProductPhoto src={src} alt="" iconKey={iconKey} iconSize={20} sizes="60px" />
             </button>
           ))}
         </div>

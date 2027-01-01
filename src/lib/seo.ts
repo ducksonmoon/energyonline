@@ -1,7 +1,9 @@
 import type { StoreSettings } from "@/generated/prisma";
+import { colorPhotos, type ProductColor } from "@/lib/colors";
 import { formatToman, toFa } from "@/lib/format";
 import { instagramUrl, telegramUrl } from "@/lib/order";
 import type { ProductVM } from "@/lib/productViewModel";
+import { productHref } from "@/lib/shop";
 import { absoluteUrl, SITE_URL } from "@/lib/site";
 import { formatSize } from "@/lib/sizes";
 
@@ -10,7 +12,7 @@ const DESCRIPTION_LENGTH = 160;
 /** A shorter description says too little about a product to be found by it. */
 export const MIN_DESCRIPTION = 40;
 
-export const productPath = (id: string) => `/product/${id}`;
+export const productPath = (id: string) => productHref(id);
 
 /** A canonical address is only right with the site's real domain; without one it is left out. */
 export function canonical(path: string): { canonical: string } | undefined {
@@ -32,17 +34,21 @@ function shorten(text: string, length: number): string {
   return `${line.slice(0, line.lastIndexOf(" ", length - 1)).replace(/[،.؛:\s]+$/, "")}…`;
 }
 
-type SeoProduct = Pick<ProductVM, "name" | "description" | "price" | "sizes" | "catLabel">;
+type SeoProduct = Pick<ProductVM, "name" | "description" | "price" | "sizes" | "catLabel"> & {
+  colors: Pick<ProductColor, "name" | "totalStock">[];
+};
 
 export function productTitle(product: Pick<ProductVM, "name">): string {
   return `خرید ${product.name}`;
 }
 
-/** Price and sizes come first in line for the space: they are what makes someone click, and they are always true. */
-export function productDescription({ description, price, sizes }: SeoProduct): string {
+/** Price, colors and sizes come first in line for the space: they are what makes someone click, and they are always true. */
+export function productDescription({ description, price, sizes, colors }: SeoProduct): string {
   const inStock = sizes.filter((s) => s.stock > 0).map((s) => formatSize(s.size));
+  const names = colors.flatMap((c) => (c.name && c.totalStock > 0 ? c.name : []));
   const facts = [
     price > 0 && `قیمت ${formatToman(price)}.`,
+    names.length > 0 && `${names.length > 1 ? "رنگ‌ها" : "رنگ"}: ${names.join("، ")}.`,
     inStock.length > 0 ? `سایزهای موجود: ${inStock.join("، ")}.` : "فعلاً ناموجود.",
   ]
     .filter(Boolean)
@@ -67,26 +73,49 @@ export function jsonLd(data: object): string {
   return JSON.stringify({ "@context": "https://schema.org", ...data }).replace(/</g, "\\u003c");
 }
 
+/** One entry for a product, or a group with an entry for each of its colors. */
 export function productSchema(product: ProductVM, salesPaused: boolean) {
-  const url = absoluteUrl(productPath(product.id));
-  const inStock = salesPaused ? "InStoreOnly" : "InStock";
+  const shared = {
+    description: product.description || productDescription(product),
+    category: product.catLabel,
+  };
+  const offer = (path: string, inStock: boolean) => ({
+    "@type": "Offer",
+    url: absoluteUrl(path),
+    // Prices are kept in Toman; schema.org wants the ISO currency, the Rial.
+    price: product.price * 10,
+    priceCurrency: "IRR",
+    itemCondition: "https://schema.org/NewCondition",
+    availability: `https://schema.org/${inStock ? (salesPaused ? "InStoreOnly" : "InStock") : "OutOfStock"}`,
+    seller: { "@type": "Organization", name: "انرژی" },
+  });
+
+  if (product.colors.length > 1) {
+    return {
+      "@type": "ProductGroup",
+      name: product.name,
+      ...shared,
+      productGroupID: product.id,
+      url: absoluteUrl(productPath(product.id)),
+      variesBy: ["https://schema.org/color"],
+      hasVariant: product.colors.map((c) => ({
+        "@type": "Product",
+        name: `${product.name} ${c.name}`,
+        sku: `${product.id}-${c.id}`,
+        color: c.name,
+        image: colorPhotos(product.colors, c).photos.map(absoluteUrl),
+        offers: offer(productHref(product.id, c.name), c.totalStock > 0),
+      })),
+    };
+  }
   return {
     "@type": "Product",
     name: product.name,
-    description: product.description || productDescription(product),
+    ...shared,
     sku: product.id,
-    category: product.catLabel,
+    color: product.colors[0].name || undefined,
     image: product.images.map(absoluteUrl),
-    offers: {
-      "@type": "Offer",
-      url,
-      // Prices are kept in Toman; schema.org wants the ISO currency, the Rial.
-      price: product.price * 10,
-      priceCurrency: "IRR",
-      itemCondition: "https://schema.org/NewCondition",
-      availability: `https://schema.org/${product.totalStock > 0 ? inStock : "OutOfStock"}`,
-      seller: { "@type": "Organization", name: "انرژی" },
-    },
+    offers: offer(productPath(product.id), product.totalStock > 0),
   };
 }
 

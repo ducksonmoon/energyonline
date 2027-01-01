@@ -22,6 +22,15 @@ const product = {
     { size: "M", stock: 2 },
     { size: "L", stock: 1 },
   ],
+  colors: [{ id: null, name: "", totalStock: 3 }],
+} as ProductVM;
+
+const hoodie = {
+  ...product,
+  colors: [
+    { id: "c1", name: "مشکی", images: ["/uploads/a.webp"], totalStock: 3 },
+    { id: "c2", name: "قرمز", images: [] as string[], totalStock: 0 },
+  ],
 } as ProductVM;
 
 describe("productDescription", () => {
@@ -29,6 +38,10 @@ describe("productDescription", () => {
     expect(productDescription(product)).toBe(
       "کاپشن گرم با آستر. قیمت ۲٬۸۵۰٬۰۰۰ تومان. سایزهای موجود: M، L."
     );
+  });
+
+  it("names the colors that are left", () => {
+    expect(productDescription(hoodie)).toContain("رنگ: مشکی. سایزهای موجود");
   });
 
   it("works without a description, a price or stock", () => {
@@ -51,6 +64,11 @@ describe("categoryDescription", () => {
   });
 });
 
+function offerOf(p: ProductVM, salesPaused: boolean) {
+  const schema = productSchema(p, salesPaused);
+  return "offers" in schema ? schema.offers : undefined;
+}
+
 describe("structured data", () => {
   it("cannot close its own script tag", () => {
     const text = jsonLd({ name: "</script><script>alert(1)</script>" });
@@ -59,13 +77,24 @@ describe("structured data", () => {
   });
 
   it("gives the price in Rial and says how the product can be bought", () => {
-    expect(productSchema(product, false).offers).toMatchObject({
+    expect(offerOf(product, false)).toMatchObject({
       price: 28_500_000,
       priceCurrency: "IRR",
       availability: "https://schema.org/InStock",
     });
-    expect(productSchema(product, true).offers.availability).toBe("https://schema.org/InStoreOnly");
-    expect(productSchema({ ...product, totalStock: 0 }, true).offers.availability).toBe("https://schema.org/OutOfStock");
+    expect(offerOf(product, true)?.availability).toBe("https://schema.org/InStoreOnly");
+    expect(offerOf({ ...product, totalStock: 0 }, true)?.availability).toBe("https://schema.org/OutOfStock");
+  });
+
+  it("lists each color with its own address and stock", () => {
+    const schema = productSchema(hoodie, false);
+    const colors = "hasVariant" in schema ? schema.hasVariant : [];
+    expect(schema["@type"]).toBe("ProductGroup");
+    expect(colors).toMatchObject([
+      { color: "مشکی", offers: { availability: "https://schema.org/InStock" } },
+      { color: "قرمز", offers: { availability: "https://schema.org/OutOfStock" } },
+    ]);
+    expect(decodeURIComponent(colors[1].offers.url)).toMatch(/\/product\/p1\?color=قرمز$/);
   });
 
   it("reads opening hours and leaves out what is not a time", () => {

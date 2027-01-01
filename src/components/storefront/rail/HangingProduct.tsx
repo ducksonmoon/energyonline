@@ -4,6 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { CategoryIcon } from "@/components/storefront/CategoryIcon";
+import { colorPhotos, type ProductColor } from "@/lib/colors";
 import type { ProductVM } from "@/lib/productViewModel";
 
 type Mount = {
@@ -35,10 +36,11 @@ export function mountOf(product: Pick<ProductVM, "iconKey" | "image">): Mount {
 }
 
 /** One garment on the rail. Wire and photo are separate layers, because the photo is blended into the background. */
-export function HangingProduct({ product }: { product: ProductVM }) {
+export function HangingProduct({ product, color }: { product: ProductVM; color: ProductColor }) {
+  const colorPhoto: string | null = colorPhotos(product.colors, color).photos[0] ?? null;
   const [failedImage, setFailedImage] = useState<string | null>(null);
   // A photo that cannot be loaded would leave a bare hanger.
-  const image = product.image === failedImage ? null : product.image;
+  const image = colorPhoto === failedImage ? null : colorPhoto;
   const mount = mountOf({ iconKey: product.iconKey, image });
   const [photoRatio, setPhotoRatio] = useState<number | null>(null);
   const ratio = (image && photoRatio) || mount.ratio;

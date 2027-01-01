@@ -6,9 +6,9 @@ import { getLiveProducts } from "@/app/actions";
 import { ProductPhoto } from "@/components/storefront/ProductPhoto";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cartTotal, liveStock, type CartItem, type LiveProducts } from "@/lib/cart";
+import { pieceLabel } from "@/lib/colors";
 import { formatToman, toFa } from "@/lib/format";
 import { instagramChatUrl, instagramUrl, orderText } from "@/lib/order";
-import { sizeLabel } from "@/lib/sizes";
 import { useCartStore } from "@/store/cart";
 import { useShopUi } from "@/store/shop";
 
@@ -120,12 +120,12 @@ function CartLine({ item, stock }: { item: CartItem; stock: number | null }) {
         <div className="flex justify-between gap-2">
           <div className="text-sm leading-[1.6]">
             <p className="font-semibold">{item.name}</p>
-            <p className="text-ink-soft">{sizeLabel(item.size)}</p>
+            <p className="text-ink-soft">{pieceLabel(item.colorName, item.size)}</p>
           </div>
           <button
             type="button"
             onClick={() => removeItem(item.id)}
-            aria-label={`حذف ${item.name} از سبد`}
+            aria-label={`حذف ${item.name}، ${pieceLabel(item.colorName, item.size)} از سبد`}
             className="-ml-3 -mt-2.5 flex size-11 flex-none items-center justify-center text-ink-soft"
           >
             <X aria-hidden="true" size={18} strokeWidth={1.7} />

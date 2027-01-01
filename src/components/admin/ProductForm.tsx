@@ -1,34 +1,45 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Minus, Plus, Trash2, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { createProduct, updateProduct } from "@/app/admin/(dashboard)/products/actions";
+import { ColorPicker } from "@/components/admin/ColorPicker";
 import { MoneyInput } from "@/components/admin/MoneyInput";
+import { FormPhoto, PHOTO_TYPES, ProductPhotos, type Photo } from "@/components/admin/ProductPhotos";
+import { ProductSizes, type SizeRow } from "@/components/admin/ProductSizes";
 import { SaveBar } from "@/components/admin/SaveBar";
 import {
   areaClass,
   Choice,
   Field,
-  fieldClass,
-  iconButton,
   inputClass,
+  linkButton,
   PageHead,
   SectionTitle,
   smallButton,
   SwitchRow,
 } from "@/components/admin/ui";
 import { useSave } from "@/components/admin/useSave";
-import { ProductPhoto } from "@/components/storefront/ProductPhoto";
-import { commonSizes } from "@/lib/adminProduct";
-import { formatNumber, formatToman, parseNumber, toFa } from "@/lib/format";
+import { ColorDot } from "@/components/storefront/ColorDot";
+import { totalStock } from "@/lib/derived";
+import { formatNumber, formatToman, toFa } from "@/lib/format";
 import { MIN_DESCRIPTION, productDescription, productTitle } from "@/lib/seo";
-import { formatSize, sizeKey, sortBySize } from "@/lib/sizes";
+import { shrinkPhoto } from "@/lib/shrinkPhoto";
+import { formatSize, mergeSizes } from "@/lib/sizes";
 
-/** `was` is the stock the form was opened with, so that saving adds the difference to whatever is left by then. */
-type SizeRow = { size: string; stock: number; was: number | null };
-/** Saved photos have an id; new ones carry their file until the form is saved. */
-type Photo = { id: string; url: string; file?: File };
+/** A color with its photos and stock. A product that comes in one color is one of these without a name. */
+type ColorRow = {
+  key: string;
+  /** What it is saved as: a color's id, PLAIN for a product without colors, null when it is new. */
+  from: string | null;
+  name: string;
+  hex: string | null;
+  sizes: SizeRow[];
+  photos: Photo[];
+};
+
+type Rail = "auto" | "on" | "off";
 
 type Values = {
   name: string;
@@ -38,12 +49,13 @@ type Values = {
   discountPrice: number | null;
   flashPrice: number | null;
   isNew: boolean;
-  featuredInHero: boolean;
-  sizes: SizeRow[];
-  photos: Photo[];
+  rail: Rail;
+  colors: ColorRow[];
 };
 
-const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+/** What a pattern's dot is made of. A new photo is a local file, which next/image cannot load. */
+const dotPhoto = ({ photos: [first] }: ColorRow) => (first?.file ? null : first?.url);
+
 const MB = 1024 * 1024;
 /** Per photo, and for one save together: the server takes no more in one request. */
 const MAX_PHOTO = 5 * MB;
@@ -77,29 +89,77 @@ export function ProductForm({
         discountPrice: null,
         flashPrice: null,
         isNew: true,
-        featuredInHero: false,
-        sizes: [],
-        photos: [],
+        rail: "auto",
+        colors: [{ key: "first", from: null, name: "", hex: null, sizes: [], photos: [] }],
       }
   );
   const [values, setValues] = useState(saved);
-  const [photoError, setPhotoError] = useState<string | null>(null);
-  const [otherSize, setOtherSize] = useState("");
   const change = (next: Partial<Values>) => setValues((v) => ({ ...v, ...next }));
 
+  const { name, categoryId, basePrice, discountPrice, flashPrice, colors } = values;
+  const category = categories.find((c) => c.id === categoryId);
+  const iconKey = category?.iconKey ?? "tag";
+  const sizes = mergeSizes(colors.map((c) => c.sizes));
+  const total = totalStock(sizes);
+  const dirty = JSON.stringify(values) !== JSON.stringify(saved) || (copiedFrom != null && !productId);
+
+  /** Asked for in the form, before there is a name to tell it from. */
+  const [wantsColors, setWantsColors] = useState(false);
+  const colored = wantsColors || colors.length > 1 || colors[0].name !== "";
+  const [openKey, setOpenKey] = useState(colors[0].key);
+  const color = colors.find((c) => c.key === openKey) ?? colors[0];
+  const [renaming, setRenaming] = useState(false);
+
+  const editColor = (key: string, next: (c: ColorRow) => Partial<ColorRow>) =>
+    setValues((v) => ({ ...v, colors: v.colors.map((c) => (c.key === key ? { ...c, ...next(c) } : c)) }));
+  function openColor(key: string) {
+    setOpenKey(key);
+    setRenaming(false);
+    setPhotoError(null);
+  }
+  function addColor() {
+    const key = crypto.randomUUID();
+    // The same sizes, still to be counted, are what a second color almost always has.
+    const same = color.sizes.map(({ size }) => ({ size, stock: 0, was: null }));
+    change({ colors: [...colors, { key, from: null, name: "", hex: null, sizes: same, photos: [] }] });
+    openColor(key);
+  }
+  function removeColor() {
+    const rest = colors.filter((c) => c !== color);
+    change({ colors: rest });
+    openColor(rest[0].key);
+    setWantsColors(true);
+  }
+
+  const [preparing, setPreparing] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const previews = useRef<string[]>([]);
   useEffect(() => () => previews.current.forEach((url) => URL.revokeObjectURL(url)), []);
 
-  const { name, categoryId, basePrice, discountPrice, flashPrice, sizes, photos } = values;
-  const category = categories.find((c) => c.id === categoryId);
-  const iconKey = category?.iconKey ?? "tag";
-  const total = sizes.reduce((sum, s) => sum + s.stock, 0);
-  const dirty = JSON.stringify(values) !== JSON.stringify(saved) || (copiedFrom != null && !productId);
+  async function addPhotos(key: string, files: File[]) {
+    setPhotoError(null);
+    setPreparing(true);
+    const added: Photo[] = [];
+    // One after the other: several large photos open at once can be too much for a phone.
+    for (const original of files) {
+      if (!PHOTO_TYPES.includes(original.type)) continue;
+      const file = await shrinkPhoto(original);
+      if (file.size > MAX_PHOTO) continue;
+      const url = URL.createObjectURL(file);
+      previews.current.push(url);
+      added.push({ id: url, url, file });
+    }
+    setPreparing(false);
+    if (added.length < files.length) setPhotoError("عکس باید jpg، png، webp یا gif و کمتر از ۵ مگابایت باشه");
+    editColor(key, (c) => ({ photos: [...c.photos, ...added] }));
+  }
 
   const tooHigh = (price: number | null) =>
     price != null && basePrice != null && price >= basePrice ? "باید کمتر از قیمت اصلی باشه" : null;
   const percent = (price: number | null) =>
     price != null && basePrice != null && price < basePrice ? `٪${toFa(Math.round((1 - price / basePrice) * 100))} تخفیف` : null;
+  const newFiles = colors.flatMap((c) => c.photos.flatMap((p) => p.file ?? []));
+  const withoutSize = colors.find((c) => c.sizes.length === 0);
   const missing = !name.trim()
     ? "نام محصول خالیه"
     : !categoryId
@@ -108,37 +168,13 @@ export function ProductForm({
         ? "قیمت اصلی خالیه"
         : tooHigh(discountPrice) || tooHigh(flashPrice)
           ? "قیمت‌های تخفیف باید کمتر از قیمت اصلی باشن"
-          : sizes.length === 0
-            ? "حداقل یک سایز اضافه کن"
-            : null;
-
-  function addPhotos(e: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
-    e.target.value = "";
-    const good = files.filter((f) => PHOTO_TYPES.includes(f.type) && f.size <= MAX_PHOTO);
-    const uploading = [...photos.flatMap((p) => p.file ?? []), ...good].reduce((sum, f) => sum + f.size, 0);
-    if (uploading > MAX_UPLOAD) {
-      setPhotoError("حجم عکس‌ها با هم زیاده. چندتا رو ذخیره کن و بقیه رو بعد اضافه کن");
-      return;
-    }
-    setPhotoError(good.length < files.length ? "عکس باید jpg، png، webp یا gif و کمتر از ۵ مگابایت باشه" : null);
-    const added = good.map((file) => {
-      const url = URL.createObjectURL(file);
-      previews.current.push(url);
-      return { id: url, url, file };
-    });
-    change({ photos: [...photos, ...added] });
-  }
-
-  const hasSize = (size: string) => sizes.some((s) => sizeKey(s.size) === sizeKey(size));
-  function addSize(size: string) {
-    if (!size.trim() || hasSize(size)) return;
-    // A size that was taken out and put back is still the saved one.
-    const before = saved.sizes.find((s) => sizeKey(s.size) === sizeKey(size));
-    change({ sizes: sortBySize([...sizes, before ? { ...before, stock: 0 } : { size: size.trim(), stock: 0, was: null }]) });
-  }
-  const setStock = (size: string, stock: number) =>
-    change({ sizes: sizes.map((s) => (s.size === size ? { ...s, stock: Math.min(9999, Math.max(0, stock)) } : s)) });
+          : colors.length > 1 && colors.some((c) => !c.name)
+            ? "یکی از رنگ‌ها هنوز انتخاب نشده"
+            : withoutSize
+              ? `${withoutSize.name ? `برای ${withoutSize.name} ` : ""}حداقل یک سایز اضافه کن`
+              : newFiles.reduce((sum, f) => sum + f.size, 0) > MAX_UPLOAD
+                ? "عکس‌های جدید با هم زیادن. چندتا رو بردار، ذخیره کن و بعد بقیه رو اضافه کن"
+                : null;
 
   function submit() {
     const form = new FormData();
@@ -149,10 +185,20 @@ export function ProductForm({
     form.set("discountPrice", String(discountPrice ?? ""));
     form.set("flashPrice", String(flashPrice ?? ""));
     if (values.isNew) form.set("isNew", "on");
-    if (values.featuredInHero) form.set("featuredInHero", "on");
-    form.set("sizes", JSON.stringify(sizes));
-    form.set("photos", JSON.stringify(photos.map((p) => (p.file ? null : p.id))));
-    for (const { file } of photos) if (file) form.append("images", file);
+    form.set("rail", values.rail);
+    form.set(
+      "colors",
+      JSON.stringify(
+        colors.map(({ from, name, hex, sizes, photos }) => ({
+          from,
+          name,
+          hex,
+          sizes,
+          photos: photos.map((p) => (p.file ? null : p.id)),
+        }))
+      )
+    );
+    for (const file of newFiles) form.append("images", file);
     save(
       () => (productId ? updateProduct(productId, form) : createProduct(form)),
       productId ? "محصول ذخیره شد" : "محصول به فروشگاه اضافه شد",
@@ -162,6 +208,26 @@ export function ProductForm({
 
   const discounted = discountPrice != null && basePrice != null && discountPrice < basePrice;
   const price = (discounted ? discountPrice : basePrice) ?? 0;
+
+  const photoFields = (
+    <ProductPhotos
+      photos={color.photos}
+      iconKey={iconKey}
+      busy={preparing}
+      error={photoError}
+      onAdd={(files) => addPhotos(color.key, files)}
+      onChange={(photos) => editColor(color.key, () => ({ photos }))}
+    />
+  );
+  const sizeFields = (
+    <ProductSizes
+      key={color.key}
+      sizes={color.sizes}
+      saved={saved.colors.find((c) => c.key === color.key)?.sizes ?? []}
+      iconKey={iconKey}
+      onChange={(next) => editColor(color.key, () => ({ sizes: next }))}
+    />
+  );
 
   return (
     <>
@@ -173,60 +239,120 @@ export function ProductForm({
 
       <div className="grid items-start gap-x-16 gap-y-9 lg:grid-cols-[minmax(0,1fr)_240px]">
         <div className="flex min-w-0 flex-col *:border-line *:not-first:border-t *:not-first:pt-6 *:pb-7">
-          <section aria-labelledby="photos">
-            <SectionTitle id="photos">عکس‌ها</SectionTitle>
-            <p className="pb-3 text-sm leading-[1.8] text-ink-soft">
-              عکس اول روی کارت و رگال می‌آد. پس‌زمینه سفید بهترین نتیجه رو می‌ده.
-            </p>
-            <ul className="grid max-w-[560px] grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2.5">
-              {photos.map((photo, i) => (
-                <li key={photo.id} className="relative aspect-[3/4] overflow-hidden rounded-shop bg-tile">
-                  {photo.file ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- a local preview, which next/image cannot load
-                    <img src={photo.url} alt={`عکس ${toFa(i + 1)}`} className="photo-blend size-full object-contain p-[7%]" />
-                  ) : (
-                    <ProductPhoto src={photo.url} alt={`عکس ${toFa(i + 1)}`} iconKey={iconKey} sizes="140px" />
-                  )}
-                  {i === 0 ? (
-                    <span className="absolute bottom-2 right-2 rounded-shop-inner bg-white px-2 text-xs font-semibold leading-6">
-                      عکس اصلی
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => change({ photos: [photo, ...photos.filter((p) => p !== photo)] })}
-                      aria-label={`عکس ${toFa(i + 1)} بیاد اول`}
-                      className="absolute bottom-0 right-0 flex h-11 items-end px-2 pb-2"
-                    >
-                      <span className="rounded-shop-inner bg-white px-2 text-xs font-semibold leading-6">بیاد اول</span>
-                    </button>
-                  )}
+          {colored ? (
+            <section aria-labelledby="colors" className="flex flex-col gap-5">
+              <div>
+                <SectionTitle id="colors">رنگ‌ها</SectionTitle>
+                <p className="text-sm leading-[1.8] text-ink-soft">
+                  هر رنگ عکس و موجودی خودش رو داره. فروشگاه رنگ اول رو نشون می‌ده و اگه تموم شده باشه، رنگ بعدی رو.
+                </p>
+              </div>
+              <div role="group" aria-label="رنگ‌های محصول" className="flex flex-wrap gap-2">
+                {colors.map((c) => (
                   <button
+                    key={c.key}
                     type="button"
-                    onClick={() => change({ photos: photos.filter((p) => p !== photo) })}
-                    aria-label={`حذف عکس ${toFa(i + 1)}`}
-                    className={`absolute left-0 top-0 ${iconButton}`}
+                    aria-pressed={c === color}
+                    onClick={() => openColor(c.key)}
+                    className={`flex h-11 items-center gap-2 whitespace-nowrap rounded-shop border px-3 ${
+                      c === color ? "border-ink bg-highlight font-bold" : "border-edge bg-white"
+                    }`}
                   >
-                    <span className="flex size-7 items-center justify-center rounded-shop-inner bg-white">
-                      <X aria-hidden="true" size={15} strokeWidth={2} />
-                    </span>
+                    <ColorDot hex={c.hex} photo={dotPhoto(c)} size={18} />
+                    {c.name || "انتخاب رنگ"}
+                    <span className="text-[13px] font-normal text-ink-mid">{toFa(totalStock(c.sizes))} عدد</span>
                   </button>
-                </li>
-              ))}
-              <li>
-                <label className="flex aspect-[3/4] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-shop border border-dashed border-field text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-offset-2">
-                  <Plus aria-hidden="true" size={22} strokeWidth={1.8} />
-                  افزودن عکس
-                  <input type="file" accept={PHOTO_TYPES.join()} multiple onChange={addPhotos} className="sr-only" />
-                </label>
-              </li>
-            </ul>
-            {photoError && (
-              <p role="alert" className="pt-2 text-[13px] text-sale">
-                {photoError}
+                ))}
+                {colors.every((c) => c.name) && (
+                  <button type="button" onClick={addColor} className={`flex items-center gap-1.5 ${smallButton}`}>
+                    <Plus aria-hidden="true" size={17} strokeWidth={2} />
+                    رنگ دیگه
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-x-4">
+                  <h3 className="text-[17px] font-bold">
+                    {color.name || (color.photos.length > 0 || color.from ? "رنگ این عکس‌ها و موجودی چیه؟" : "چه رنگی؟")}
+                  </h3>
+                  <div className="-mx-1.5 flex flex-wrap">
+                    {color.name && (
+                      <button type="button" onClick={() => setRenaming(!renaming)} className={linkButton}>
+                        {renaming ? "بستن" : "عوض کردن رنگ"}
+                      </button>
+                    )}
+                    {color !== colors[0] && (
+                      <button
+                        type="button"
+                        onClick={() => change({ colors: [color, ...colors.filter((c) => c !== color)] })}
+                        className={linkButton}
+                      >
+                        بیاد اول
+                      </button>
+                    )}
+                    {colors.length > 1 ? (
+                      <button type="button" onClick={removeColor} className={linkButton}>
+                        حذف این رنگ
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          editColor(color.key, () => ({ name: "", hex: null }));
+                          openColor(color.key);
+                          setWantsColors(false);
+                        }}
+                        className={linkButton}
+                      >
+                        فقط یک رنگ داره
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {(renaming || !color.name) && (
+                  <ColorPicker
+                    key={color.key}
+                    value={color}
+                    taken={colors.flatMap((c) => (c !== color && c.name ? c.name : []))}
+                    onPick={({ name, hex }) => {
+                      editColor(color.key, () => ({ name, hex }));
+                      setRenaming(false);
+                    }}
+                  />
+                )}
+              </div>
+
+              <div className="flex flex-col gap-3">
+                <h3 className="text-[17px] font-bold">عکس‌ها{color.name && `ی ${color.name}`}</h3>
+                {color.photos.length === 0 && colors.some((c) => c.photos.length > 0) && (
+                  <p className="text-sm leading-[1.8] text-ink-soft">
+                    تا وقتی عکس نداره، عکس رنگ دیگه نشون داده می‌شه و زیرش نوشته می‌شه مال کدوم رنگه.
+                  </p>
+                )}
+                {photoFields}
+              </div>
+
+              <div id="sizes" className="flex scroll-mt-14 flex-col gap-3">
+                <h3 className="text-[17px] font-bold">سایز و موجودی {color.name}</h3>
+                {sizeFields}
+              </div>
+            </section>
+          ) : (
+            <section aria-labelledby="photos">
+              <SectionTitle id="photos">عکس‌ها</SectionTitle>
+              <p className="pb-3 text-sm leading-[1.8] text-ink-soft">
+                عکس اول روی کارت و رگال می‌آد. پس‌زمینه سفید بهترین نتیجه رو می‌ده.
               </p>
-            )}
-          </section>
+              {photoFields}
+              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 pt-4">
+                <button type="button" onClick={() => setWantsColors(true)} className={smallButton}>
+                  چند رنگ داره
+                </button>
+                <span className="text-[13px] text-ink-soft">هر رنگ عکس و موجودی خودش رو می‌گیره.</span>
+              </div>
+            </section>
+          )}
 
           <section aria-label="مشخصات" className="flex flex-col gap-4">
             <SectionTitle>مشخصات</SectionTitle>
@@ -283,79 +409,12 @@ export function ProductForm({
             </div>
           </section>
 
-          <section id="sizes" aria-label="سایز و موجودی" className="flex scroll-mt-14 flex-col gap-4">
-            <SectionTitle note={<span className="text-[15px] text-ink-mid">جمع {toFa(total)} عدد</span>}>سایز و موجودی</SectionTitle>
-            {sizes.length === 0 && <p className="text-ink-mid">هنوز سایزی نداره. از دکمه‌های پایین یکی رو اضافه کن.</p>}
-            <ul className="max-w-[460px]">
-              {sizes.map(({ size, stock }) => (
-                <li key={size} className="flex min-h-[60px] items-center gap-3 border-b border-line">
-                  <span className={`flex-1 text-[17px] font-bold ${stock === 0 ? "text-ink-soft line-through" : ""}`}>
-                    {formatSize(size)}
-                  </span>
-                  <div className="flex items-center">
-                    <Stepper label={`یکی کمتر از ${formatSize(size)}`} disabled={stock === 0} onClick={() => setStock(size, stock - 1)}>
-                      <Minus aria-hidden="true" size={16} strokeWidth={2} />
-                    </Stepper>
-                    <input
-                      value={toFa(stock)}
-                      onChange={(e) => setStock(size, parseNumber(e.target.value) ?? 0)}
-                      onFocus={(e) => e.target.select()}
-                      inputMode="numeric"
-                      aria-label={`موجودی ${formatSize(size)}`}
-                      className="h-11 w-14 bg-transparent text-center text-[17px] font-bold"
-                    />
-                    <Stepper label={`یکی بیشتر از ${formatSize(size)}`} onClick={() => setStock(size, stock + 1)}>
-                      <Plus aria-hidden="true" size={16} strokeWidth={2} />
-                    </Stepper>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => change({ sizes: sizes.filter((s) => s.size !== size) })}
-                    aria-label={`حذف سایز ${formatSize(size)}`}
-                    className={iconButton}
-                  >
-                    <Trash2 aria-hidden="true" size={19} strokeWidth={1.8} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="flex flex-wrap items-center gap-2">
-              {commonSizes(iconKey)
-                .filter((size) => !hasSize(size))
-                .map((size) => (
-                  <button
-                    key={size}
-                    type="button"
-                    onClick={() => addSize(size)}
-                    aria-label={`افزودن سایز ${formatSize(size)}`}
-                    className={smallButton}
-                  >
-                    {formatSize(size)} +
-                  </button>
-                ))}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  addSize(otherSize);
-                  setOtherSize("");
-                }}
-                className="flex gap-2"
-              >
-                <input
-                  value={otherSize}
-                  onChange={(e) => setOtherSize(e.target.value)}
-                  aria-label="سایز دیگه"
-                  placeholder="سایز دیگه"
-                  className={`${fieldClass} h-11 max-w-32`}
-                />
-                {otherSize.trim() && (
-                  <button type="submit" disabled={hasSize(otherSize)} className={smallButton}>
-                    افزودن
-                  </button>
-                )}
-              </form>
-            </div>
-          </section>
+          {!colored && (
+            <section id="sizes" aria-label="سایز و موجودی" className="flex scroll-mt-14 flex-col gap-4">
+              <SectionTitle note={<span className="text-[15px] text-ink-mid">جمع {toFa(total)} عدد</span>}>سایز و موجودی</SectionTitle>
+              {sizeFields}
+            </section>
+          )}
 
           <section aria-label="توی گوگل" className="flex flex-col gap-4">
             <div>
@@ -374,6 +433,7 @@ export function ProductForm({
                   description: values.description.trim(),
                   price,
                   sizes,
+                  colors: colors.map((c) => ({ name: c.name, totalStock: totalStock(c.sizes) })),
                   catLabel: category?.label ?? "",
                 })}
               </div>
@@ -389,16 +449,27 @@ export function ProductForm({
                 checked={values.isNew}
                 onChange={(isNew) => change({ isNew })}
               />
-              <SwitchRow
-                label="رگال صفحه اصلی"
-                note={
-                  railPicks >= RAIL_PLACES
-                    ? `رگال ${toFa(RAIL_PLACES)} جا داره و ${toFa(railPicks)} محصول دیگه هم انتخاب شدن. همه با هم جا نمی‌شن.`
-                    : `رگال جای ${toFa(RAIL_PLACES)} محصول موجود داره. جاهای خالی خودکار پر می‌شن.`
-                }
-                checked={values.featuredInHero}
-                onChange={(featuredInHero) => change({ featuredInHero })}
-              />
+              <div>
+                <Choice<Rail>
+                  label="رگال صفحه اصلی"
+                  value={values.rail}
+                  onChange={(rail) => change({ rail })}
+                  options={[
+                    { value: "auto", label: "خودکار" },
+                    { value: "on", label: "همیشه باشه" },
+                    { value: "off", label: "نباشه" },
+                  ]}
+                />
+                <p className="pt-1.5 text-[13px] text-ink-soft">
+                  {values.rail === "off"
+                    ? "روی رگال نمی‌آد، خودکار هم نه."
+                    : values.rail === "auto"
+                      ? `رگال جای ${toFa(RAIL_PLACES)} محصول موجود داره. اگه جا خالی باشه، این هم ممکنه بیاد.`
+                      : railPicks >= RAIL_PLACES
+                        ? `رگال ${toFa(RAIL_PLACES)} جا داره و ${toFa(railPicks)} محصول دیگه هم انتخاب شدن. همه با هم جا نمی‌شن.`
+                        : "تا وقتی موجوده روی رگال می‌مونه."}
+                </p>
+              </div>
             </div>
           </section>
         </div>
@@ -406,12 +477,12 @@ export function ProductForm({
         <aside aria-label="پیش‌نمایش" className="hidden flex-col gap-2.5 lg:sticky lg:top-8 lg:flex">
           <SectionTitle>توی فروشگاه</SectionTitle>
           <div className="relative aspect-[3/4] overflow-hidden rounded-shop bg-tile">
-            {photos[0]?.file ? (
-              // eslint-disable-next-line @next/next/no-img-element -- a local preview, which next/image cannot load
-              <img src={photos[0].url} alt="" className="photo-blend size-full object-contain p-[7%]" />
-            ) : (
-              <ProductPhoto src={photos[0]?.url ?? null} alt="" iconKey={iconKey} sizes="240px" />
-            )}
+            <FormPhoto
+              photo={colors.find((c) => c.photos.length > 0)?.photos[0]}
+              alt=""
+              iconKey={iconKey}
+              sizes="240px"
+            />
             {(total === 0 || discounted || values.isNew) && (
               <span
                 className={`absolute right-2 top-2 rounded-shop-inner bg-white px-2 py-0.5 text-[13px] font-extrabold ${discounted && total > 0 ? "text-sale" : ""}`}
@@ -426,6 +497,13 @@ export function ProductForm({
               <span>{price > 0 ? formatToman(price) : "قیمت"}</span>
               {discounted && <s className="text-[13px] text-ink-soft">{formatNumber(basePrice)}</s>}
             </div>
+            {colors.length > 1 && (
+              <div className="flex gap-1.5 py-1">
+                {colors.map((c) => (
+                  <ColorDot key={c.key} hex={c.hex} photo={dotPhoto(c)} faded={totalStock(c.sizes) === 0} />
+                ))}
+              </div>
+            )}
             <div className="flex flex-wrap gap-x-2.5 text-[13px]">
               {sizes.map(({ size, stock }) => (
                 <span key={size} className={stock === 0 ? "text-ink-soft line-through" : ""}>
@@ -439,7 +517,7 @@ export function ProductForm({
 
       <SaveBar
         dirty={dirty}
-        pending={pending}
+        pending={pending || preparing}
         error={dirty ? missing : null}
         idle={productId ? "همه چیز ذخیره‌ست" : ""}
         label={productId ? "ذخیره محصول" : "افزودن به فروشگاه"}
@@ -447,29 +525,5 @@ export function ProductForm({
         onSave={submit}
       />
     </>
-  );
-}
-
-function Stepper({
-  label,
-  disabled,
-  onClick,
-  children,
-}: {
-  label: string;
-  disabled?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="flex size-11 items-center justify-center rounded-shop border border-field bg-white disabled:border-edge disabled:text-ink-soft"
-    >
-      {children}
-    </button>
   );
 }

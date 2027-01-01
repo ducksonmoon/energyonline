@@ -25,6 +25,8 @@ export default async function SellPage() {
         id: s.id,
         productId: s.productId,
         name: s.product.name,
+        colorId: s.colorId,
+        colorName: s.color?.name ?? s.colorName,
         size: s.size,
         price: s.price,
         at: s.createdAt,

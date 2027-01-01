@@ -49,6 +49,17 @@ export function sortBySize<T extends { size: string }>(rows: T[]): T[] {
   return [...rows].sort((a, b) => compareSizes(a.size, b.size));
 }
 
+/** The sizes of several colors as one list, each with the pieces of all of them. */
+export function mergeSizes(lists: { size: string; stock: number }[][]): { size: string; stock: number }[] {
+  const merged = new Map<string, { size: string; stock: number }>();
+  for (const { size, stock } of lists.flat()) {
+    const same = merged.get(sizeKey(size));
+    if (same) same.stock += stock;
+    else merged.set(sizeKey(size), { size, stock });
+  }
+  return sortBySize([...merged.values()]);
+}
+
 /** "39-41" or "۳۹ تا ۴۱" as numbers. A slash ("32/34") is waist and length on trousers, so it is not a range. */
 function sizeRange(normalized: string): [number, number] | null {
   const match = /^(\d+)\s*(?:-|–|_|تا)\s*(\d+)$/.exec(normalized);

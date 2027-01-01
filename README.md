@@ -51,9 +51,14 @@ Open [http://localhost:3000](http://localhost:3000) for the storefront and
 - Product photos should have a plain white background. The storefront blends white into its grey tiles
   and into the clothes rail (`.photo-blend` in `globals.css`), so no cut-outs are needed; any other
   backdrop shows up as a rectangle.
-- The rail at the top of the homepage holds four products that are in stock: the ones ticked
-  "رگال صفحه اصلی" in the admin first, then one from each category (`pickRail` in
-  `src/lib/shop.ts`).
+- A product that comes in several colors is one product: each color has its own photos, sizes and
+  stock (`ProductColor`), the price is the same for all. One without colors has no `ProductColor` rows,
+  and its sizes and photos have no `colorId`. Cards and the rail show the first color that is in stock,
+  in the visitor's size if there is one (`shownColor` in `src/lib/colors.ts`); `?color=` in a product's
+  address opens another.
+- The rail at the top of the homepage holds four products that are in stock: the ones set to "همیشه باشه"
+  in the admin first, then one from each category (`pickRail` in `src/lib/shop.ts`). One that was taken
+  off ("نباشه") is not chosen automatically either.
 - The cart has no checkout flow by design — matching the original store concept, orders are
   coordinated via Instagram DM: the cart copies the order as text and opens the shop's chat
   (`src/lib/order.ts`). While `salesPaused` is on, the cart shows the pause message instead.
@@ -82,8 +87,10 @@ liara deploy
 with the settings in `liara.json`. When the container starts, `scripts/start.sh` brings the database's
 tables up to date with `prisma/schema.prisma` and fills a new database with the categories, the
 settings and the first admin account. It stops, and the app does not start, when a change to the schema
-would lose data: that one has to be made by hand. The panel's release history goes back to the release
-before it.
+would lose data: that one has to be made by hand, in `prisma/before-push.sql`, which runs first. The
+panel's release history goes back to the release before it, but not across a change like that: the older
+release finds colors it does not know and does not start. Going back then also takes the database's
+backup from before.
 
 A build may take 5 minutes on the cheapest feature plan. The first one after `package-lock.json` changes
 installs every package and can run out of time; Liara keeps the finished steps, so run `liara deploy`

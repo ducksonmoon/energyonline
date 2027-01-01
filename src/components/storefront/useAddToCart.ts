@@ -1,8 +1,8 @@
 "use client";
 
+import { colorPhotos, pieceLabel, type ProductColor } from "@/lib/colors";
 import type { ProductVM } from "@/lib/productViewModel";
 import { toFa } from "@/lib/format";
-import { sizeLabel } from "@/lib/sizes";
 import { useCartStore } from "@/store/cart";
 import { useShopUi } from "@/store/shop";
 
@@ -12,15 +12,16 @@ export function useAddToCart() {
   const notify = useShopUi((s) => s.notify);
   const setCartOpen = useShopUi((s) => s.setCartOpen);
 
-  return (product: ProductVM, size: string) => {
-    const stock = product.sizes.find((s) => s.size === size)?.stock ?? 0;
-    const { id: productId, name, price, image } = product;
-    if (addItem({ productId, name, size, price, image }, stock) === "max-reached") {
+  return ({ id: productId, name, price, colors }: ProductVM, color: ProductColor, size: string) => {
+    const stock = color.sizes.find((s) => s.size === size)?.stock ?? 0;
+    const image = colorPhotos(colors, color).photos[0] ?? null;
+    const piece = { productId, name, colorId: color.id, colorName: color.name, size, price, image };
+    if (addItem(piece, stock) === "max-reached") {
       notify(`همین ${toFa(stock)} عدد موجود است و در سبد شماست`);
     } else if (window.matchMedia("(min-width: 1024px)").matches) {
       setCartOpen(true);
     } else {
-      notify(`${name}، ${sizeLabel(size)} اضافه شد`);
+      notify(`${name}، ${pieceLabel(color.name, size)} اضافه شد`);
     }
   };
 }

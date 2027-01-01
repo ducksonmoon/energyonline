@@ -21,6 +21,8 @@ function product(id: string, stock: Record<string, number>, extra: Partial<Produ
     price: 1000,
     isOffer: false,
     featured: false,
+    offRail: false,
+    colors: [],
     image: `/${id}.jpg`,
     sizes: Object.entries(stock).map(([size, n]) => ({ size, stock: n })),
     totalStock: Object.values(stock).reduce((a, b) => a + b, 0),
@@ -67,6 +69,14 @@ describe("listProducts", () => {
     expect(run({ search: " JEA " })).toEqual(["jeans"]);
     expect(run({ search: "جوراب" })).toEqual(["socks"]);
   });
+  it("finds a color, also together with the product's name", () => {
+    const colors = [{ name: "مشکی" }, { name: "قرمز" }] as ProductVM["colors"];
+    const hoodies = [product("هودی ایگنایت", { M: 1 }, { colors }), product("هودی ساده", { M: 1 })];
+    const found = (search: string) => ids(listProducts(hoodies, { ...DEFAULT_QUERY, search }, []));
+    expect(found("هودی قرمز")).toEqual(["هودی ایگنایت"]);
+    expect(found("هودی سبز")).toEqual([]);
+    expect(found("هودی")).toHaveLength(2);
+  });
   it("does not reorder the list it was given", () => {
     run({ sort: "low" });
     expect(ids(list)[0]).toBe("sold-out");
@@ -91,6 +101,9 @@ describe("pickRail", () => {
     expect(ids(pickRail([product("gone", { M: 0 }, { featured: true }), product("here", { M: 1 })], []))).toEqual([
       "here",
     ]);
+  });
+  it("does not fill a free place with what the admin took off", () => {
+    expect(ids(pickRail([product("off", { M: 1 }, { offRail: true }), product("here", { M: 1 })], []))).toEqual(["here"]);
   });
   it("starts with the admin's picks, then one of each category, then those without a photo", () => {
     const products = [

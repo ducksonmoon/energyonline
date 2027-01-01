@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpToLine, Copy, Trash2 } from "lucide-react";
-import { deleteProduct, moveProductFirst } from "@/app/admin/(dashboard)/products/actions";
+import { deleteProduct, moveProductFirst, takeOffRail } from "@/app/admin/(dashboard)/products/actions";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import {
   cell,
@@ -15,7 +15,7 @@ import {
   primaryButton,
   searchClass,
   secondaryButton,
-  SizeCounts,
+  StockCounts,
   Thumb,
 } from "@/components/admin/ui";
 import { useSave } from "@/components/admin/useSave";
@@ -23,42 +23,49 @@ import { LOW_STOCK, type AdminProduct } from "@/lib/adminProduct";
 import { isFlashPrice, isOffer } from "@/lib/derived";
 import { formatNumber } from "@/lib/format";
 
+/** `onRail` is whether the homepage's rail holds it now, picked by hand or not. */
+type Row = AdminProduct & { onRail: boolean };
+
 const FILTERS = {
   all: { label: "همه", test: () => true },
-  low: { label: "رو به اتمام", test: (p: AdminProduct) => p.totalStock > 0 && p.totalStock <= LOW_STOCK },
-  soldout: { label: "ناموجود", test: (p: AdminProduct) => p.totalStock === 0 },
-  offer: { label: "تخفیف‌دار", test: (p: AdminProduct) => isOffer(p) },
-  rail: { label: "روی رگال", test: (p: AdminProduct) => p.featured },
+  low: { label: "رو به اتمام", test: (p: Row) => p.totalStock > 0 && p.totalStock <= LOW_STOCK },
+  soldout: { label: "ناموجود", test: (p: Row) => p.totalStock === 0 },
+  offer: { label: "تخفیف‌دار", test: (p: Row) => isOffer(p) },
+  rail: { label: "روی رگال", test: (p: Row) => p.onRail || p.featured },
 };
 export type ProductFilter = keyof typeof FILTERS;
 
-const marks = (p: AdminProduct) =>
+const railMark = (p: Row) =>
+  p.onRail ? (p.featured ? "روی رگال" : "روی رگال، خودکار") : p.featured && p.totalStock > 0 && "روی رگال جا نشد";
+
+const marks = (p: Row) =>
   [
     p.totalStock === 0 && "ناموجود",
     p.isNew && "جدید",
-    p.featured && "روی رگال",
+    railMark(p),
     isFlashPrice(p, true) && "روز ویژه",
   ].filter((m) => m !== false);
 
-export function ProductsList({ products, initialFilter }: { products: AdminProduct[]; initialFilter?: ProductFilter }) {
+export function ProductsList({ products, initialFilter }: { products: Row[]; initialFilter?: ProductFilter }) {
   const [filter, setFilter] = useState<ProductFilter>(
     initialFilter && Object.hasOwn(FILTERS, initialFilter) ? initialFilter : "all"
   );
   const [search, setSearch] = useState("");
-  const [deleting, setDeleting] = useState<AdminProduct | null>(null);
+  const [deleting, setDeleting] = useState<Row | null>(null);
   const [pending, save] = useSave();
 
-  const text = search.trim().toLowerCase();
-  const rows = products.filter(
-    (p) => FILTERS[filter].test(p) && (!text || p.name.toLowerCase().includes(text) || p.catLabel.includes(text))
-  );
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = products.filter((p) => {
+    const text = [p.name, p.catLabel, ...p.colors.map((c) => c.name)].join(" ").toLowerCase();
+    return FILTERS[filter].test(p) && words.every((word) => text.includes(word));
+  });
   const newProduct = (
     <Link href="/admin/products/new" className={primaryButton}>
       محصول جدید
     </Link>
   );
 
-  function actions(p: AdminProduct) {
+  function actions(p: Row) {
     return (
       <>
         <button
@@ -87,6 +94,20 @@ export function ProductsList({ products, initialFilter }: { products: AdminProdu
     );
   }
 
+  function offRail(p: Row) {
+    return (
+      <button
+        type="button"
+        onClick={() => save(() => takeOffRail(p.id), `«${p.name}» از رگال برداشته شد`)}
+        disabled={pending}
+        aria-label={`برداشتن ${p.name} از رگال`}
+        className={linkButton}
+      >
+        برداشتن از رگال
+      </button>
+    );
+  }
+
   return (
     <>
       <PageHead title="محصولات">
@@ -106,7 +127,7 @@ export function ProductsList({ products, initialFilter }: { products: AdminProdu
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               aria-label="جستجو در محصولات"
-              placeholder="اسم یا دسته‌بندی"
+              placeholder="اسم، رنگ یا دسته‌بندی"
               className={`${searchClass} lg:flex-1`}
             />
             <FilterTabs
@@ -120,6 +141,12 @@ export function ProductsList({ products, initialFilter }: { products: AdminProdu
               }))}
             />
           </div>
+
+          {filter === "rail" && (
+            <p className="max-w-[62ch] text-sm leading-[1.8] text-ink-soft">
+              رگال چهار جا داره. جایی که خودت پر نکنی خودکار پر می‌شه. محصولی که از رگال برداری دیگه خودکار برنمی‌گرده.
+            </p>
+          )}
 
           {rows.length === 0 && (
             <div className="flex flex-col items-start gap-3">
@@ -176,7 +203,7 @@ export function ProductsList({ products, initialFilter }: { products: AdminProdu
                       <Price product={p} stacked />
                     </td>
                     <td className={cell}>
-                      <SizeCounts sizes={p.sizes} />
+                      <StockCounts colors={p.colors} />
                     </td>
                     <td className={`${cell} text-[13px]`}>
                       {marks(p).map((m) => (
@@ -185,10 +212,16 @@ export function ProductsList({ products, initialFilter }: { products: AdminProdu
                     </td>
                     <td className={`${cell} pl-0`}>
                       <div className="flex items-center justify-end">
-                        <Link href={`/admin/products/${p.id}`} aria-label={`ویرایش ${p.name}`} className={linkButton}>
-                          ویرایش
-                        </Link>
-                        {actions(p)}
+                        {filter === "rail" ? (
+                          offRail(p)
+                        ) : (
+                          <>
+                            <Link href={`/admin/products/${p.id}`} aria-label={`ویرایش ${p.name}`} className={linkButton}>
+                              ویرایش
+                            </Link>
+                            {actions(p)}
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -212,8 +245,8 @@ export function ProductsList({ products, initialFilter }: { products: AdminProdu
                     <span className="text-[13px] text-ink-soft">{marks(p).join("، ")}</span>
                   </div>
                   <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2">
-                    <SizeCounts sizes={p.sizes} />
-                    <div className="-ml-2.5 mr-auto flex">{actions(p)}</div>
+                    <StockCounts colors={p.colors} />
+                    <div className="-ml-2.5 mr-auto flex">{filter === "rail" ? offRail(p) : actions(p)}</div>
                   </div>
                 </div>
               </li>

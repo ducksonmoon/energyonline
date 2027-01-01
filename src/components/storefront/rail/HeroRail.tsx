@@ -3,6 +3,7 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { HangingProduct, mountOf } from "@/components/storefront/rail/HangingProduct";
 import { RailShow } from "@/components/storefront/rail/railShow";
+import { shownColor } from "@/lib/colors";
 import type { ProductVM } from "@/lib/productViewModel";
 import { formatSize } from "@/lib/sizes";
 
@@ -96,7 +97,7 @@ export function HeroRail({
             />
             <div className="absolute inset-x-0 top-[calc(var(--base)-var(--t))] flex">
               {products.map((p) => (
-                <HangingProduct key={p.id} product={p} />
+                <HangingProduct key={p.id} product={p} color={shownColor(p.colors, mySizes)} />
               ))}
             </div>
             {products.length === 0 && (

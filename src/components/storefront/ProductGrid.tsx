@@ -14,11 +14,14 @@ const COLUMNS = {
 export function ProductGrid({
   products,
   mySizes,
+  search,
   density = "comfortable",
   eager = 0,
 }: {
   products: ProductVM[];
   mySizes?: string[];
+  /** What the list was searched for: a color in it is the one the cards show. */
+  search?: string;
   density?: keyof typeof COLUMNS;
   /** How many of the first photos to load at once instead of on scroll. */
   eager?: number;
@@ -26,7 +29,7 @@ export function ProductGrid({
   return (
     <div className={`grid gap-x-3 gap-y-6 lg:gap-x-6 lg:gap-y-9 ${COLUMNS[density]}`}>
       {products.map((p, i) => (
-        <ProductCard key={p.id} product={p} mySizes={mySizes} eager={i < eager} />
+        <ProductCard key={p.id} product={p} mySizes={mySizes} search={search} eager={i < eager} />
       ))}
     </div>
   );

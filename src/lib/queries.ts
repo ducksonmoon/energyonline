@@ -6,7 +6,7 @@ import { sortBySize } from "@/lib/sizes";
 import type { Prisma } from "@/generated/prisma";
 
 export type ProductWithRelations = Prisma.ProductGetPayload<{
-  include: { category: true; sizes: true; images: true };
+  include: { category: true; colors: true; sizes: true; images: true };
 }>;
 
 /** The root layout asks for them too, so they are read once per request. */
@@ -47,6 +47,7 @@ export async function getProductsWithRelations(): Promise<ProductWithRelations[]
   const products = await db.product.findMany({
     include: {
       category: true,
+      colors: { orderBy: { sortOrder: "asc" } },
       sizes: true,
       images: { orderBy: { sortOrder: "asc" } },
     },
@@ -60,6 +61,7 @@ export async function getProductById(id: string): Promise<ProductWithRelations |
     where: { id },
     include: {
       category: true,
+      colors: { orderBy: { sortOrder: "asc" } },
       sizes: true,
       images: { orderBy: { sortOrder: "asc" } },
     },
@@ -86,7 +88,7 @@ export const getWeekSales = () => sumSales(addDays(startOfDay(), -6));
 
 export async function getRecentSales(limit: number) {
   return db.sale.findMany({
-    include: { product: { select: { name: true } } },
+    include: { product: { select: { name: true } }, color: { select: { name: true } } },
     orderBy: { createdAt: "desc" },
     take: limit,
   });
@@ -107,11 +109,35 @@ export async function getSalesReport() {
   ]);
 
   const best = byProduct.sort((a, b) => b._count - a._count).slice(0, 10);
-  const products = await db.product.findMany({
-    where: { id: { in: best.map((p) => p.productId) } },
-    select: { id: true, name: true, category: true, images: { orderBy: { sortOrder: "asc" }, take: 1 } },
-  });
+  const ids = best.map((p) => p.productId);
+  const [products, byColor] = await Promise.all([
+    db.product.findMany({
+      where: { id: { in: ids } },
+      select: {
+        id: true,
+        name: true,
+        category: true,
+        colors: true,
+        images: { orderBy: { sortOrder: "asc" }, take: 1 },
+      },
+    }),
+    db.sale.groupBy({
+      by: ["productId", "colorId", "colorName"],
+      where: { productId: { in: ids }, colorName: { not: null } },
+      _count: true,
+    }),
+  ]);
   const productById = new Map(products.map((p) => [p.id, p]));
+
+  /** The product's colors, best selling first. Counted by today's name, which a deleted color keeps from its sales. */
+  function colorsSold(product: (typeof products)[number]) {
+    const counts = new Map<string, number>();
+    for (const row of byColor.filter((r) => r.productId === product.id)) {
+      const name = product.colors.find((c) => c.id === row.colorId)?.name ?? row.colorName!;
+      counts.set(name, (counts.get(name) ?? 0) + row._count);
+    }
+    return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
+  }
 
   return {
     today: todaySales,
@@ -134,6 +160,7 @@ export async function getSalesReport() {
               iconKey: product.category.iconKey,
               count: _count,
               revenue: _sum.price ?? 0,
+              colors: colorsSold(product),
             },
           ]
         : [];

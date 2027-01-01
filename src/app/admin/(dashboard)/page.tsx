@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { SiteSwitches } from "@/components/admin/SiteSwitches";
-import { Figures, linkButton, PageHead, SectionTitle, SizeCounts, Thumb } from "@/components/admin/ui";
+import { Figures, linkButton, PageHead, SectionTitle, StockCounts, Thumb } from "@/components/admin/ui";
 import { requireAdmin } from "@/lib/auth";
 import { formatToman, toFa } from "@/lib/format";
 import { formatFullDate } from "@/lib/jalali";
@@ -60,7 +60,7 @@ export default async function AdminOverviewPage() {
                   <Thumb src={p.image} iconKey={p.iconKey} />
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold">{p.name}</div>
-                    <SizeCounts sizes={p.sizes} />
+                    <StockCounts colors={p.colors} />
                   </div>
                   <Link href={`/admin/products/${p.id}#sizes`} aria-label={`موجودی ${p.name}`} className={linkButton}>
                     موجودی

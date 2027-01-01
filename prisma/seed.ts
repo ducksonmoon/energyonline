@@ -87,11 +87,26 @@ const products = [
     discountPrice: null,
     isNew: false,
     description: "هودی زیپ‌دار با پارچه فرنچ‌تری داخل پرزدار. مناسب لایه‌بندی در هوای سرد.",
-    sizes: [
-      { size: "S", stock: 2 },
-      { size: "M", stock: 5 },
-      { size: "L", stock: 3 },
-      { size: "XL", stock: 1 },
+    sizes: [],
+    colors: [
+      {
+        name: "مشکی",
+        hex: "#1b1a18",
+        sizes: [
+          { size: "S", stock: 2 },
+          { size: "M", stock: 5 },
+          { size: "L", stock: 0 },
+        ],
+      },
+      {
+        name: "قرمز",
+        hex: "#c3333b",
+        sizes: [
+          { size: "M", stock: 0 },
+          { size: "L", stock: 3 },
+          { size: "XL", stock: 1 },
+        ],
+      },
     ],
   },
   {
@@ -155,7 +170,7 @@ async function main() {
   const existingCount = await db.product.count();
   if (!firstTime && existingCount === 0) {
     for (const [i, p] of products.entries()) {
-      await db.product.create({
+      const product = await db.product.create({
         data: {
           name: p.name,
           description: p.description,
@@ -167,6 +182,10 @@ async function main() {
           sizes: { create: p.sizes },
         },
       });
+      for (const [sortOrder, { sizes, ...color }] of (p.colors ?? []).entries()) {
+        const { id: colorId } = await db.productColor.create({ data: { ...color, productId: product.id, sortOrder } });
+        await db.productSize.createMany({ data: sizes.map((s) => ({ ...s, productId: product.id, colorId })) });
+      }
     }
   }
 
