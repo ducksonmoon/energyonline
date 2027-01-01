@@ -87,7 +87,7 @@ export function TextsForm({ texts }: { texts: SiteTexts }) {
           ))}
         </SettingsRow>
 
-        <SettingsRow title="نکته‌های صفحه محصول" help="زیر دکمه خرید هر محصول، مثل اصالت و شرایط بازگشت.">
+        <SettingsRow title="نکته‌های صفحه محصول" help="زیر دکمه خرید هر محصول، مثل شرایط بازگشت و ارسال.">
           {list("facts", "نکته", { title: "", text: "" }, 6, (row, set, label) => (
             <div className="grid gap-2 sm:grid-cols-[200px_1fr]">
               <input

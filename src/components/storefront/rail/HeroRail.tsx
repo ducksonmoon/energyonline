@@ -30,12 +30,10 @@ export function HeroRail({
   products,
   mySizes,
   catalogue,
-  city,
 }: {
   products: ProductVM[];
   mySizes: string[];
   catalogue: ProductVM[];
-  city: string;
 }) {
   const root = useRef<HTMLElement>(null);
   const show = useRef<RailShow | null>(null);
@@ -74,10 +72,12 @@ export function HeroRail({
   return (
     <section
       ref={root}
-      aria-label="تازه‌های فروشگاه، روی رگال"
+      aria-label="تازه‌های فروشگاه"
       className="rail"
       style={{ "--tallest": `${tallest}px`, "--count": products.length } as CSSProperties}
     >
+      {/* The lettering is the headline; this is its text. */}
+      <h1 className="sr-only">انرژی، فروشگاه پوشاک</h1>
       <div className="absolute inset-x-0 top-0 h-[var(--base)] bg-highlight" />
       <div data-rail="track" className="no-scrollbar relative overflow-x-auto overflow-y-hidden">
         <div className="rail-stage">
@@ -90,16 +90,6 @@ export function HeroRail({
           </div>
 
           <div data-rail="span" className="rail-span">
-            <div
-              data-rail="head"
-              className="absolute right-[18px] top-0 flex h-[calc(var(--base)-var(--t)-var(--u)*204)] items-center lg:right-8"
-            >
-              <h1 className="whitespace-nowrap text-[21px] font-extrabold leading-[1.4] lg:text-[30px] min-[1320px]:text-[40px]">
-                اورجینال ترکیه،
-                <br />
-                همین حالا روی رگال
-              </h1>
-            </div>
             <div
               data-rail="bar"
               className="absolute -inset-x-0.5 top-[calc(var(--base)-var(--t))] h-[var(--t)] origin-right bg-ink"
@@ -129,11 +119,11 @@ export function HeroRail({
                 <i className="absolute rounded-full bg-sale" style={dot(1512, 360, 290)} />
               </div>
             </div>
-            <p className="absolute left-0 right-6 top-[calc(var(--base)+var(--u)*560+22px)] text-sm leading-[1.9] text-ink-mid lg:top-[calc(var(--base)+var(--u)*560+40px)] lg:text-base min-[1320px]:right-[72px]">
-              {mySizes.length > 0
-                ? `رگال سایز شما: ${mySizes.map(formatSize).join("، ")}`
-                : products.length > 0 && `هر چه روی رگال می‌بینید، همین الان در فروشگاه ${city} موجود است.`}
-            </p>
+            {mySizes.length > 0 && (
+              <p className="absolute left-0 right-6 top-[calc(var(--base)+var(--u)*560+22px)] text-sm leading-[1.9] text-ink-mid lg:top-[calc(var(--base)+var(--u)*560+40px)] lg:text-base min-[1320px]:right-[72px]">
+                رگال سایز شما: {mySizes.map(formatSize).join("، ")}
+              </p>
+            )}
           </div>
         </div>
       </div>

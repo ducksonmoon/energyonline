@@ -104,7 +104,7 @@ export function StorefrontApp({
       banner={flashActive && <FlashSaleBanner endsAt={settings.flashSaleEndsAt} bannerText={settings.flashSaleBannerText} />}
     >
       <main>
-        <HeroRail products={rail} mySizes={mySizes} catalogue={products} city={settings.city} />
+        <HeroRail products={rail} mySizes={mySizes} catalogue={products} />
 
         {flashActive && (
           <FlashSaleSection
