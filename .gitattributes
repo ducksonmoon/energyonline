@@ -1,0 +1,2 @@
+# Runs in a Linux container, where a Windows line ending is a syntax error.
+/scripts/*.sh text eol=lf

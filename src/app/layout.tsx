@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Vazirmatn } from "next/font/google";
 import { Analytics } from "@/components/Analytics";
+import { isBuild } from "@/lib/db";
 import { getStoreSettings } from "@/lib/queries";
 import { sharedOpenGraph, shareImage } from "@/lib/seo";
 import { SITE_URL } from "@/lib/site";
@@ -12,6 +13,7 @@ const vazirmatn = Vazirmatn({
 });
 
 export async function generateMetadata(): Promise<Metadata> {
+  if (isBuild) return { title: "انرژی" };
   const { siteTitle, siteDescription, googleVerification } = await getStoreSettings();
   const images = shareImage(null);
   return {

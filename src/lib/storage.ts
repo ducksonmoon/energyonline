@@ -1,12 +1,15 @@
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 
-const ENDPOINT = process.env.ARVAN_S3_ENDPOINT;
-const BUCKET = process.env.ARVAN_S3_BUCKET;
-const ACCESS_KEY = process.env.ARVAN_S3_ACCESS_KEY;
-const SECRET_KEY = process.env.ARVAN_S3_SECRET_KEY;
-const PUBLIC_URL = process.env.ARVAN_S3_PUBLIC_URL?.replace(/\/$/, "");
+// Named as Liara's panel shows them, under the bucket's "دسترسی با SDK".
+const ENDPOINT = process.env.LIARA_ENDPOINT?.replace(/\/$/, "");
+const BUCKET = process.env.LIARA_BUCKET_NAME;
+const ACCESS_KEY = process.env.LIARA_ACCESS_KEY;
+const SECRET_KEY = process.env.LIARA_SECRET_KEY;
+// Every bucket has its own address below the endpoint's. The bucket has to be
+// public ("عمومی"), otherwise nobody but the key's owner can open what is in it.
+const PUBLIC_URL = ENDPOINT && BUCKET && ENDPOINT.replace("://", `://${BUCKET}.`);
 
-export const objectStorageEnabled = Boolean(ENDPOINT && BUCKET && ACCESS_KEY && SECRET_KEY && PUBLIC_URL);
+export const objectStorageEnabled = Boolean(ENDPOINT && BUCKET && ACCESS_KEY && SECRET_KEY);
 
 let client: S3Client | null = null;
 function getClient(): S3Client {
@@ -23,14 +26,6 @@ function getClient(): S3Client {
 
 // Uploads to the configured bucket and returns the object's public URL. Only
 // call this when objectStorageEnabled is true.
-//
-// ACL: "public-read" is required here — this isn't the AWS-S3 convention of
-// a bucket-level public policy. Per ArvanCloud's own docs, a bucket's
-// public/private setting only controls whether its object *listing* is
-// browsable; it does not make individual objects public. Each object needs
-// its own public-read ACL, which is exactly what this sets on every upload
-// (confirmed via ArvanCloud's documented Node.js SDK example, which uses
-// this identical PutObjectCommand + ACL shape).
 export async function uploadObject(key: string, body: Buffer, contentType: string): Promise<string> {
   await getClient().send(
     new PutObjectCommand({
@@ -38,7 +33,6 @@ export async function uploadObject(key: string, body: Buffer, contentType: strin
       Key: key,
       Body: body,
       ContentType: contentType,
-      ACL: "public-read",
     })
   );
   return `${PUBLIC_URL}/${key}`;

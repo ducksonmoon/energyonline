@@ -1,10 +1,17 @@
 import "dotenv/config";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma";
 import bcrypt from "bcryptjs";
 
-const adapter = new PrismaBetterSqlite3({ url: process.env.DATABASE_URL ?? "file:./dev.db" });
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const db = new PrismaClient({ adapter });
+
+/**
+ * The server passes --first-time each time it starts (see scripts/start.sh): a
+ * new database then gets what the shop cannot do without, but no sample
+ * products, and one that is in use is left alone.
+ */
+const firstTime = process.argv.includes("--first-time");
 
 const categories = [
   { key: "jacket", label: "کاپشن", iconKey: "jacket", sortOrder: 0 },
@@ -130,6 +137,11 @@ const products = [
 ];
 
 async function main() {
+  if (firstTime) {
+    if ((await db.adminUser.count()) > 0) return;
+    if (!process.env.ADMIN_PASSWORD) throw new Error("ADMIN_PASSWORD is not set, so there would be no safe admin account.");
+  }
+
   const categoryIdByKey = new Map<string, string>();
   for (const c of categories) {
     const row = await db.category.upsert({
@@ -141,7 +153,7 @@ async function main() {
   }
 
   const existingCount = await db.product.count();
-  if (existingCount === 0) {
+  if (!firstTime && existingCount === 0) {
     for (const [i, p] of products.entries()) {
       await db.product.create({
         data: {
@@ -167,7 +179,7 @@ async function main() {
       accentColor: "#f4c81a",
       gridDensity: "comfortable",
       showCountdown: true,
-      discountEndsAt,
+      discountEndsAt: firstTime ? null : discountEndsAt,
     },
   });
 

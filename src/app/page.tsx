@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { JsonLd } from "@/components/JsonLd";
 import { StorefrontApp } from "@/components/storefront/StorefrontApp";
+import { isBuild } from "@/lib/db";
 import { canonical, storeSchema } from "@/lib/seo";
 import { getShop } from "@/lib/shopData";
 import { absoluteUrl } from "@/lib/site";
@@ -17,6 +18,8 @@ export function generateMetadata(): Metadata {
 }
 
 export default async function Home() {
+  // Never seen: the Dockerfile removes it, so that the first visit renders the real page.
+  if (isBuild) return null;
   const { settings, texts, categories, products, flashActive } = await getShop();
 
   return (

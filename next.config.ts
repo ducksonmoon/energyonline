@@ -1,5 +1,8 @@
 import type { NextConfig } from "next";
 
+/** Product photos live in Liara's object storage, each bucket on its own subdomain. See src/lib/storage.ts. */
+const PHOTO_HOST = "*.storage.c2.liara.site";
+
 const securityHeaders = [
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -38,7 +41,7 @@ function contentSecurityPolicy(allowed: Tracker[]) {
     ["style-src 'self' 'unsafe-inline'"],
     // blob: is needed for the admin product form's local image previews
     // (URL.createObjectURL), not just remote product photos.
-    ["img-src 'self' data: blob: https://*.arvanstorage.ir", ...allowed.map((t) => t.img)],
+    [`img-src 'self' data: blob: https://${PHOTO_HOST}`, ...allowed.map((t) => t.img)],
     ["font-src 'self' data:"],
     ["connect-src 'self'", ...allowed.map((t) => t.connect)],
     // The footer's embedded store-location map is a Google Maps iframe.
@@ -52,11 +55,7 @@ function contentSecurityPolicy(allowed: Tracker[]) {
 
 const nextConfig: NextConfig = {
   images: {
-    // Product photos live in ArvanCloud object storage (not the local
-    // filesystem) — see src/lib/storage.ts. Covers both virtual-hosted
-    // style (bucket.s3.<region>.arvanstorage.ir) and any custom domain
-    // pointed at the bucket.
-    remotePatterns: [{ protocol: "https", hostname: "*.arvanstorage.ir" }],
+    remotePatterns: [{ protocol: "https", hostname: PHOTO_HOST }],
     // Next 16 only serves quality 75 unless the values it may be asked for
     // are explicitly allow-listed here. Product photos opt into 90 (see the
     // `quality` prop on their <Image> tags) for sharper detail than the
@@ -70,8 +69,7 @@ const nextConfig: NextConfig = {
       // admins — any real photo over ~1MB was hitting this framework-level
       // cap and crashing with a raw 500 before the product action (and its
       // own validation/error handling) ever ran. Sized for a handful of
-      // full-size photos in one save, matching nginx's client_max_body_size
-      // for /admin/.
+      // full-size photos in one save.
       bodySizeLimit: "20mb",
     },
   },
