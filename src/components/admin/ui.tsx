@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { ColorDot } from "@/components/storefront/ColorDot";
 import { ProductPhoto } from "@/components/storefront/ProductPhoto";
+import type { ProductColor } from "@/lib/colors";
 import { toFa } from "@/lib/format";
 import { formatSize } from "@/lib/sizes";
 
@@ -225,8 +227,32 @@ export function Thumb({ src, iconKey, large }: { src: string | null; iconKey: st
   );
 }
 
+/** What is left of a product: one row of sizes, or one for each of its colors. */
+export function StockCounts({ colors }: { colors: ProductColor[] }) {
+  if (colors.length === 1 && !colors[0].name) return <SizeCounts sizes={colors[0].sizes} />;
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {colors.map((c) => (
+        <li key={c.id}>
+          <ColorName color={c} />
+          <SizeCounts sizes={c.sizes} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ColorName({ color }: { color: Pick<ProductColor, "name" | "hex" | "images" | "totalStock"> }) {
+  return (
+    <span className={`flex items-center gap-1.5 text-[13px] ${color.totalStock === 0 ? "text-ink-soft" : ""}`}>
+      <ColorDot hex={color.hex} photo={color.images[0]} size={13} />
+      {color.name}
+    </span>
+  );
+}
+
 /** Every size over its count, so that shoe sizes are not mistaken for counts. */
-export function SizeCounts({ sizes }: { sizes: { size: string; stock: number }[] }) {
+function SizeCounts({ sizes }: { sizes: { size: string; stock: number }[] }) {
   return (
     <div className="flex flex-wrap gap-x-2.5 text-sm lg:gap-x-3.5">
       {sizes.map(({ size, stock }) => (

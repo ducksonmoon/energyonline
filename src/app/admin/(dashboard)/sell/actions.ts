@@ -6,8 +6,12 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { effectivePrice, isFlashSaleActive } from "@/lib/derived";
 
-/** Sells one piece. The pages show its stock, so the product counts as changed (the sitemap reads that). */
-export async function sellItem(productId: string, size: string): Promise<{ error: string } | { saleId: string }> {
+/** Sells one piece; `colorId` is null for a product without colors. The pages show its stock, so the product counts as changed (the sitemap reads that). */
+export async function sellItem(
+  productId: string,
+  colorId: string | null,
+  size: string
+): Promise<{ error: string } | { saleId: string }> {
   const session = await requireAdmin();
 
   const saleId = await db.$transaction(async (tx) => {
@@ -23,15 +27,16 @@ export async function sellItem(productId: string, size: string): Promise<{ error
     // other gets count 0 and the "not available" error below, instead of
     // both succeeding and taking stock negative.
     const { count } = await tx.productSize.updateMany({
-      where: { productId, size, stock: { gt: 0 } },
+      where: { productId, colorId, size, stock: { gt: 0 } },
       data: { stock: { decrement: 1 } },
     });
     if (count === 0) return null;
 
-    const product = await tx.product.findUniqueOrThrow({ where: { id: productId } });
+    const product = await tx.product.findUniqueOrThrow({ where: { id: productId }, include: { colors: true } });
+    const colorName = product.colors.find((c) => c.id === colorId)?.name;
     const settings = await tx.storeSettings.findUnique({ where: { id: 1 } });
     const price = effectivePrice(product, settings != null && isFlashSaleActive(settings));
-    const sale = await tx.sale.create({ data: { productId, size, price, soldBy: session.username } });
+    const sale = await tx.sale.create({ data: { productId, colorId, colorName, size, price, soldBy: session.username } });
     return sale.id;
   });
 
@@ -49,7 +54,7 @@ export async function undoSale(saleId: string): Promise<ActionResult> {
     // Deleting before the stock goes back makes a second tap, or a colleague's, find nothing to undo.
     if ((await tx.sale.deleteMany({ where: { id: saleId } })).count === 0) return false;
     await tx.productSize.updateMany({
-      where: { productId: sale.productId, size: sale.size },
+      where: { productId: sale.productId, colorId: sale.colorId, size: sale.size },
       data: { stock: { increment: 1 } },
     });
     return true;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { compareSizes, formatSize, sizeFits, sizeKey, sizeLabel, sizeOptions, sortBySize } from "./sizes";
+import { compareSizes, formatSize, mergeSizes, sizeFits, sizeKey, sizeLabel, sizeOptions, sortBySize } from "./sizes";
 
 const sorted = (sizes: string[]) => [...sizes].sort(compareSizes);
 
@@ -107,5 +107,24 @@ describe("sizeLabel", () => {
   it("does not say size twice", () => {
     expect(sizeLabel("M")).toBe("سایز M");
     expect(sizeLabel("فری سایز")).toBe("فری سایز");
+  });
+});
+
+describe("mergeSizes", () => {
+  it("adds the same size of several colors together, however it is written", () => {
+    const red = [
+      { size: "M", stock: 1 },
+      { size: "L", stock: 0 },
+    ];
+    const black = [
+      { size: "s", stock: 2 },
+      { size: "m", stock: 3 },
+    ];
+    expect(mergeSizes([red, black])).toEqual([
+      { size: "s", stock: 2 },
+      { size: "M", stock: 4 },
+      { size: "L", stock: 0 },
+    ]);
+    expect(red[0].stock).toBe(1);
   });
 });

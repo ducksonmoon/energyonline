@@ -17,55 +17,87 @@ model Category {
 }
 
 model Product {
-  id            String         @id @default(cuid())
-  name          String
-  description   String
-  categoryId    String
-  category      Category       @relation(fields: [categoryId], references: [id])
-  basePrice     Int
-  discountPrice Int?
-  flashPrice    Int?
-  isNew         Boolean        @default(false)
+  id             String         @id @default(cuid())
+  name           String
+  description    String
+  categoryId     String
+  category       Category       @relation(fields: [categoryId], references: [id])
+  basePrice      Int
+  discountPrice  Int?
+  flashPrice     Int?
+  isNew          Boolean        @default(false)
   /// Manually picked for the clothes rail at the top of the homepage. It holds
   /// four products that are in stock; the rest of the places are filled from
   /// the catalog — see pickRail in src/lib/shop.ts.
-  featuredInHero Boolean       @default(false)
-  sortOrder     Int            @default(0)
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  images        ProductImage[]
-  sizes         ProductSize[]
-  sales         Sale[]
+  featuredInHero Boolean        @default(false)
+  /// Taken off the rail by hand: the free places are not filled with it either.
+  keptOffRail    Boolean        @default(false)
+  sortOrder      Int            @default(0)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  colors         ProductColor[]
+  images         ProductImage[]
+  sizes          ProductSize[]
+  sales          Sale[]
+}
+
+/// One colour of a product, with its own photos and stock. A product that comes
+/// in one colour needs none: its photos and sizes then have no color either.
+model ProductColor {
+  id        String         @id @default(cuid())
+  productId String
+  product   Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name      String
+  /// The dot in the shop. Empty for a pattern, which shows a bit of its photo instead.
+  hex       String?
+  /// The first one in stock is the one the shop shows.
+  sortOrder Int            @default(0)
+  images    ProductImage[]
+  sizes     ProductSize[]
+  sales     Sale[]
+
+  @@index([productId])
 }
 
 model ProductImage {
-  id        String  @id @default(cuid())
+  id        String        @id @default(cuid())
   productId String
-  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product   Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  colorId   String?
+  color     ProductColor? @relation(fields: [colorId], references: [id])
   url       String
-  sortOrder Int     @default(0)
+  /// Counts through all colors, so the product's first photo is the first color's.
+  sortOrder Int           @default(0)
 }
 
 model ProductSize {
-  id        String  @id @default(cuid())
+  id        String        @id @default(cuid())
   productId String
-  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product   Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  colorId   String?
+  color     ProductColor? @relation(fields: [colorId], references: [id], onDelete: Cascade)
   size      String
-  stock     Int     @default(0)
+  stock     Int           @default(0)
 
-  @@unique([productId, size])
+  /// PostgreSQL takes two rows without a color as different, so for those the
+  /// product form's own check is what keeps a size from being there twice.
+  @@unique([productId, colorId, size])
 }
 
 /// One in-store sale of a single unit, entered by staff on the sale-entry screen.
 /// Selling decrements the matching ProductSize.stock; undoing a sale restores it.
 model Sale {
-  id        String   @id @default(cuid())
+  id        String        @id @default(cuid())
   productId String
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product   Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
   size      String
+  colorId   String?
+  color     ProductColor? @relation(fields: [colorId], references: [id])
+  /// The color's name when it was sold, for after that color is deleted.
+  colorName String?
   price     Int
   soldBy    String
-  createdAt DateTime @default(now())
+  createdAt DateTime      @default(now())
 
   @@index([createdAt])
 }

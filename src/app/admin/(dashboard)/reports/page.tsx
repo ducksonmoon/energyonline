@@ -6,6 +6,10 @@ import { formatDay, formatNearDay, formatWeekday, formatWhen, startOfMonth } fro
 import { getSalesReport } from "@/lib/queries";
 import { formatSize } from "@/lib/sizes";
 
+/** "قرمز، M". The word "سایز" is in the column's title. */
+const piece = (s: { color: { name: string } | null; colorName: string | null; size: string }) =>
+  [s.color?.name ?? s.colorName, formatSize(s.size)].filter(Boolean).join("، ");
+
 export default async function AdminReportsPage() {
   await requireAdmin();
   const report = await getSalesReport();
@@ -47,6 +51,11 @@ export default async function AdminReportsPage() {
                     <div className="min-w-0 flex-1 leading-[1.6]">
                       <div className="font-semibold">{p.name}</div>
                       <div className="text-[13px] text-ink-soft">{formatToman(p.revenue)}</div>
+                      {p.colors.length > 0 && (
+                        <div className="text-[13px] text-ink-mid">
+                          {p.colors.map((c) => `${c.name} ${toFa(c.count)}`).join("، ")}
+                        </div>
+                      )}
                     </div>
                     <span className="flex-none font-bold">{toFa(p.count)} فروش</span>
                   </li>
@@ -79,11 +88,11 @@ export default async function AdminReportsPage() {
             <table className="mt-2 hidden w-full table-fixed border-separate border-spacing-0 lg:table">
               <thead>
                 <tr>
-                  <th scope="col" className={`w-[36%] ${headCell}`}>
+                  <th scope="col" className={`w-[32%] ${headCell}`}>
                     محصول
                   </th>
-                  <th scope="col" className={`w-[12%] ${headCell}`}>
-                    سایز
+                  <th scope="col" className={`w-[16%] ${headCell}`}>
+                    رنگ و سایز
                   </th>
                   <th scope="col" className={`w-[20%] ${headCell}`}>
                     قیمت (تومان)
@@ -102,7 +111,7 @@ export default async function AdminReportsPage() {
                     <th scope="row" className={`${cell} font-semibold`}>
                       {s.product.name}
                     </th>
-                    <td className={cell}>{formatSize(s.size)}</td>
+                    <td className={cell}>{piece(s)}</td>
                     <td className={cell}>{formatNumber(s.price)}</td>
                     <td className={cell}>
                       <span dir="ltr">{s.soldBy}</span>
@@ -121,7 +130,7 @@ export default async function AdminReportsPage() {
                   </div>
                   <div className="flex justify-between gap-3 text-[13px] text-ink-soft">
                     <span>
-                      {formatSize(s.size)}، <span dir="ltr">{s.soldBy}</span>
+                      {piece(s)}، <span dir="ltr">{s.soldBy}</span>
                     </span>
                     <span>{formatWhen(s.createdAt)}</span>
                   </div>

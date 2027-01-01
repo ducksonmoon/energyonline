@@ -2,6 +2,9 @@ export type CartItem = {
   id: string;
   productId: string;
   name: string;
+  /** Null for a product that has no colors. */
+  colorId: string | null;
+  colorName: string;
   size: string;
   price: number;
   image: string | null;
@@ -12,8 +15,8 @@ export type AddCartItemInput = Omit<CartItem, "id" | "qty">;
 export type AddCartItemResult = "added" | "increased" | "max-reached";
 
 /**
- * Adds one unit of a product+size to the cart, merging into the existing
- * line for that product+size instead of appending a new row each time.
+ * Adds one unit of a product+color+size to the cart, merging into the existing
+ * line for that piece instead of appending a new row each time.
  * `maxQty` (the caller-supplied stock ceiling) is enforced here, not just
  * in the UI: without it, repeated clicks had no cap at all and could push
  * a cart line's effective quantity past what's actually in stock.
@@ -26,7 +29,9 @@ export function addCartItem(
 ): { items: CartItem[]; result: AddCartItemResult } {
   if (maxQty <= 0) return { items, result: "max-reached" };
 
-  const existing = items.find((i) => i.productId === input.productId && i.size === input.size);
+  const existing = items.find(
+    (i) => i.productId === input.productId && i.colorId === input.colorId && i.size === input.size
+  );
   if (!existing) {
     return { items: [...items, { ...input, id: newId(), qty: 1 }], result: "added" };
   }
@@ -46,11 +51,15 @@ export function setCartItemQty(items: CartItem[], id: string, qty: number, maxQt
   return items.map((i) => (i.id === id ? { ...i, qty: clamped } : i));
 }
 
-/** Current price and stock per size, by product id. A product missing here no longer exists. */
-export type LiveProducts = Record<string, { price: number; stock: Record<string, number> }>;
+/** Current price and what is in stock, by product id. A product missing here no longer exists. */
+export type LiveProducts = Record<
+  string,
+  { price: number; stock: { colorId: string | null; size: string; stock: number }[] }
+>;
 
 export function liveStock(item: CartItem, live: LiveProducts): number {
-  return live[item.productId]?.stock[item.size] ?? 0;
+  const row = live[item.productId]?.stock.find((s) => s.colorId === item.colorId && s.size === item.size);
+  return row?.stock ?? 0;
 }
 
 /**
@@ -80,16 +89,18 @@ export function cartTotal(items: CartItem[]): number {
 /**
  * Pre-fix carts (persisted in a customer's browser) may still hold one
  * duplicate row per click, each with no `qty` field. Collapses rows that
- * share a product+size into a single qty-summed line so an existing
+ * share a product+color+size into a single qty-summed line so an existing
  * customer's cart self-heals on their next visit instead of carrying the
- * bug's duplicate rows forward forever.
+ * bug's duplicate rows forward forever. Carts from before products had colors
+ * get the missing fields.
  */
 export function mergeLegacyCartItems(raw: unknown[], newId: () => string): CartItem[] {
   const merged = new Map<string, CartItem>();
   for (const entry of raw) {
     const it = entry as Partial<CartItem> | null;
     if (!it || typeof it.productId !== "string" || typeof it.size !== "string") continue;
-    const key = `${it.productId}::${it.size}`;
+    const colorId = typeof it.colorId === "string" ? it.colorId : null;
+    const key = `${it.productId}::${colorId}::${it.size}`;
     const qty = typeof it.qty === "number" && it.qty > 0 ? it.qty : 1;
     const existing = merged.get(key);
     if (existing) {
@@ -100,6 +111,8 @@ export function mergeLegacyCartItems(raw: unknown[], newId: () => string): CartI
       id: typeof it.id === "string" ? it.id : newId(),
       productId: it.productId,
       name: typeof it.name === "string" ? it.name : "",
+      colorId,
+      colorName: typeof it.colorName === "string" ? it.colorName : "",
       size: it.size,
       price: typeof it.price === "number" ? it.price : 0,
       image: typeof it.image === "string" ? it.image : null,

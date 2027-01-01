@@ -157,6 +157,7 @@ export function StorefrontApp({
                 <ProductGrid
                   products={shown}
                   mySizes={mySizes}
+                  search={search}
                   density={products.length <= 3 ? "few" : settings.gridDensity === "compact" ? "compact" : "comfortable"}
                   eager={2}
                 />

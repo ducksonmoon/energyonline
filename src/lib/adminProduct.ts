@@ -1,3 +1,4 @@
+import { toColors } from "@/lib/colors";
 import { totalStock } from "@/lib/derived";
 import type { ProductWithRelations } from "@/lib/queries";
 
@@ -18,12 +19,16 @@ export function toAdminProduct(p: ProductWithRelations) {
     flashPrice: p.flashPrice,
     isNew: p.isNew,
     featured: p.featuredInHero,
-    sizes: p.sizes.map(({ size, stock }) => ({ size, stock })),
+    offRail: p.keptOffRail,
+    colors: toColors(p),
     totalStock: totalStock(p.sizes),
   };
 }
 
 export type AdminProduct = ReturnType<typeof toAdminProduct>;
+
+/** Stands for the photos and stock of a product that has no colors saved, where a color's id is expected. */
+export const PLAIN = "plain";
 
 /** A percentage off, on a price people would write: rounded to a thousand Toman, and always below the original. */
 export function percentOff(basePrice: number, percent: number): number {

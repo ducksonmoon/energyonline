@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { addCartItem, setCartItemQty, cartItemCount, cartTotal, mergeLegacyCartItems, refreshCart, type CartItem } from "./cart";
 
-const INPUT = { productId: "p1", name: "تیشرت", size: "M", price: 1000, image: null };
+const INPUT = { productId: "p1", name: "تیشرت", colorId: null, colorName: "", size: "M", price: 1000, image: null };
 
 function ids() {
   let n = 0;
@@ -48,6 +48,16 @@ describe("addCartItem", () => {
     items = addCartItem(items, { ...INPUT, size: "L" }, 5, newId).items;
     expect(items).toHaveLength(2);
     expect(items.map((i) => i.size)).toEqual(["M", "L"]);
+  });
+
+  it("keeps the colors of a product apart, each up to its own stock", () => {
+    const red = { ...INPUT, colorId: "c1", colorName: "قرمز" };
+    const black = { ...INPUT, colorId: "c2", colorName: "مشکی" };
+    const newId = ids();
+    let items = addCartItem([], red, 1, newId).items;
+    expect(addCartItem(items, red, 1, newId).result).toBe("max-reached");
+    items = addCartItem(items, black, 1, newId).items;
+    expect(items.map((i) => i.colorName)).toEqual(["قرمز", "مشکی"]);
   });
 
   it("keeps the same size of different products as separate lines", () => {
@@ -114,8 +124,7 @@ describe("mergeLegacyCartItems", () => {
       { id: "x3", productId: "p1", name: "تیشرت", size: "M", price: 1000, image: null },
     ];
     const merged = mergeLegacyCartItems(legacy, ids());
-    expect(merged).toHaveLength(1);
-    expect(merged[0].qty).toBe(3);
+    expect(merged).toEqual([{ ...INPUT, id: "x1", qty: 3 }]);
   });
 
   it("keeps distinct product+size rows separate", () => {
@@ -133,15 +142,24 @@ describe("mergeLegacyCartItems", () => {
 
 describe("refreshCart", () => {
   const item: CartItem = { ...INPUT, id: "1", qty: 3 };
+  const left = (stock: number) => [{ colorId: null, size: "M", stock }];
 
   it("takes over a new price and lowers the quantity to what is left", () => {
-    expect(refreshCart([item], { p1: { price: 800, stock: { M: 2 } } })).toEqual([{ ...item, price: 800, qty: 2 }]);
+    expect(refreshCart([item], { p1: { price: 800, stock: left(2) } })).toEqual([{ ...item, price: 800, qty: 2 }]);
   });
   it("keeps a line that sold out or was deleted, so the shopper sees what happened", () => {
-    expect(refreshCart([item], { p1: { price: 800, stock: { M: 0 } } })).toEqual([item]);
+    expect(refreshCart([item], { p1: { price: 800, stock: left(0) } })).toEqual([item]);
     expect(refreshCart([item], {})).toEqual([item]);
   });
+  it("looks at the line's own color", () => {
+    const red = { ...item, colorId: "c1", colorName: "قرمز" };
+    const stock = [
+      { colorId: "c1", size: "M", stock: 1 },
+      { colorId: "c2", size: "M", stock: 9 },
+    ];
+    expect(refreshCart([red], { p1: { price: 1000, stock } })[0].qty).toBe(1);
+  });
   it("never raises the quantity", () => {
-    expect(refreshCart([item], { p1: { price: 1000, stock: { M: 9 } } })[0]).toBe(item);
+    expect(refreshCart([item], { p1: { price: 1000, stock: left(9) } })[0]).toBe(item);
   });
 });

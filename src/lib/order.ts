@@ -1,6 +1,6 @@
 import { cartTotal, type CartItem } from "@/lib/cart";
+import { pieceLabel } from "@/lib/colors";
 import { formatToman, toFa } from "@/lib/format";
-import { sizeLabel } from "@/lib/sizes";
 
 /**
  * The message a customer sends to the shop on Instagram. Each line starts with
@@ -10,7 +10,7 @@ import { sizeLabel } from "@/lib/sizes";
 export function orderText(items: CartItem[]): string {
   return [
     "سلام، این سفارش من است:",
-    ...items.map((i) => `• ${toFa(i.qty)} عدد ${i.name}، ${sizeLabel(i.size)}`),
+    ...items.map((i) => `• ${toFa(i.qty)} عدد ${i.name}، ${pieceLabel(i.colorName, i.size)}`),
     `جمع: ${formatToman(cartTotal(items))}`,
   ].join("\n");
 }
