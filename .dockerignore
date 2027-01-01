@@ -11,9 +11,7 @@ node_modules
 /src/generated
 
 .git
-.github
 .claude
-/deploy
 /backups
 /public/uploads
 /compose.yaml

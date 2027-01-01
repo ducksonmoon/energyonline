@@ -29,7 +29,7 @@ export default async function AdminGooglePage() {
       text: SITE_URL ? (
         <span dir="ltr">{SITE_URL.replace(/^https?:\/\//, "")}</span>
       ) : (
-        "هنوز دامنه‌ای وصل نیست. گوگل بدون دامنه سایت رو ثبت نمی‌کنه. مقدار PUBLIC_DOMAIN باید توی تنظیمات انتشار (گیت‌هاب) وارد بشه."
+        "هنوز دامنه‌ای وصل نیست. گوگل بدون دامنه سایت رو ثبت نمی‌کنه. مقدار NEXT_PUBLIC_SITE_URL باید توی فایل liara.json وارد بشه."
       ),
     },
     {

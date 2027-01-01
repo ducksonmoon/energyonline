@@ -114,8 +114,7 @@ async function saveUploadedImages(productId: string, files: File[]): Promise<str
   // Uploads run in parallel, not one-at-a-time: each one is a full network
   // round trip to object storage, so a sequential loop made adding a few
   // photos take the sum of every upload's latency instead of the slowest
-  // one — easily enough to feel "really slow" or even trip nginx's
-  // proxy_read_timeout on a handful of images. Promise.all preserves the
+  // one — easily enough to feel "really slow". Promise.all preserves the
   // input order in its results regardless of which upload finishes first,
   // so image 1 stays the main photo either way.
   if (objectStorageEnabled) {
