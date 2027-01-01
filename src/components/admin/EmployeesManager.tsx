@@ -7,9 +7,14 @@ import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { Field, iconButton, inputClass, linkButton, PageHead, primaryButton, SectionTitle } from "@/components/admin/ui";
 import { useSave } from "@/components/admin/useSave";
 import { toFa } from "@/lib/format";
+import { MIN_PASSWORD, PASSWORD_HINT, passwordProblem } from "@/lib/password";
 
 type Employee = { id: string; username: string; weekSales: number };
-const EMPTY = { username: "", password: "" };
+const EMPTY = { username: "", password: "", ownPassword: "" };
+
+/** Only once it is long enough: until then the hint says what it needs. */
+const problemSoFar = (password: string, username: string) =>
+  password.length >= MIN_PASSWORD ? passwordProblem(password, username) : null;
 
 export function EmployeesManager({ employees, currentUserId }: { employees: Employee[]; currentUserId: string }) {
   const [pending, save] = useSave();
@@ -17,6 +22,7 @@ export function EmployeesManager({ employees, currentUserId }: { employees: Empl
   const [deleting, setDeleting] = useState<Employee | null>(null);
   const [changing, setChanging] = useState<Employee | null>(null);
   const [newPassword, setNewPassword] = useState("");
+  const [ownPassword, setOwnPassword] = useState("");
 
   return (
     <>
@@ -42,6 +48,7 @@ export function EmployeesManager({ employees, currentUserId }: { employees: Empl
                 type="button"
                 onClick={() => {
                   setNewPassword("");
+                  setOwnPassword("");
                   setChanging(e);
                 }}
                 aria-label={`رمز جدید برای ${e.username}`}
@@ -66,7 +73,7 @@ export function EmployeesManager({ employees, currentUserId }: { employees: Empl
           className="flex flex-col gap-4 border-t border-line py-6"
         >
           <SectionTitle>کارمند جدید</SectionTitle>
-          <div className="grid items-start gap-3 sm:grid-cols-[1fr_1fr_auto]">
+          <div className="grid items-start gap-3 sm:grid-cols-2">
             <Field label="نام کاربری">
               <input
                 dir="ltr"
@@ -78,20 +85,38 @@ export function EmployeesManager({ employees, currentUserId }: { employees: Empl
                 className={inputClass}
               />
             </Field>
-            <Field label="رمز عبور">
+            <Field
+              label="رمز عبور"
+              hint={PASSWORD_HINT}
+              error={problemSoFar(fresh.password, fresh.username)}
+            >
               <input
                 dir="ltr"
                 type="password"
                 value={fresh.password}
                 onChange={(e) => setFresh({ ...fresh, password: e.target.value })}
                 autoComplete="new-password"
-                placeholder="حداقل ۶ کاراکتر"
-                className={`${inputClass} placeholder:text-right`}
+                className={inputClass}
+              />
+            </Field>
+            <Field label="رمز فعلی خودت" hint="برای اینکه مطمئن بشیم خودتی">
+              <input
+                dir="ltr"
+                type="password"
+                value={fresh.ownPassword}
+                onChange={(e) => setFresh({ ...fresh, ownPassword: e.target.value })}
+                autoComplete="current-password"
+                className={inputClass}
               />
             </Field>
             <button
               type="submit"
-              disabled={pending || !fresh.username.trim() || !fresh.password}
+              disabled={
+                pending ||
+                !fresh.username.trim() ||
+                !fresh.ownPassword ||
+                passwordProblem(fresh.password, fresh.username) !== null
+              }
               className={`${primaryButton} sm:mt-[26px]`}
             >
               افزودن
@@ -104,24 +129,40 @@ export function EmployeesManager({ employees, currentUserId }: { employees: Empl
         <ConfirmDialog
           title={changing.id === currentUserId ? "رمز جدید برای خودت" : `رمز جدید برای ${changing.username}`}
           confirm="عوض کردن رمز"
-          disabled={newPassword.length < 6}
+          disabled={!ownPassword || passwordProblem(newPassword, changing.username) !== null}
           pending={pending}
           onClose={() => setChanging(null)}
           onConfirm={() =>
-            save(() => changePassword(changing.id, newPassword), "رمز عوض شد", () => setChanging(null))
+            save(() => changePassword(changing.id, newPassword, ownPassword), "رمز عوض شد", () => setChanging(null))
           }
         >
-          <Field label="رمز جدید" hint="حداقل ۶ کاراکتر. هر جا با رمز قبلی وارد شده باشه، بیرون می‌ره.">
-            <input
-              dir="ltr"
-              type="password"
-              autoFocus
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              autoComplete="new-password"
-              className={inputClass}
-            />
-          </Field>
+          <div className="flex flex-col gap-4">
+            <Field label="رمز فعلی خودت">
+              <input
+                dir="ltr"
+                type="password"
+                autoFocus
+                value={ownPassword}
+                onChange={(e) => setOwnPassword(e.target.value)}
+                autoComplete="current-password"
+                className={inputClass}
+              />
+            </Field>
+            <Field
+              label="رمز جدید"
+              hint={`${PASSWORD_HINT}. هر جا با رمز قبلی وارد شده باشه، بیرون می‌ره.`}
+              error={problemSoFar(newPassword, changing.username)}
+            >
+              <input
+                dir="ltr"
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                autoComplete="new-password"
+                className={inputClass}
+              />
+            </Field>
+          </div>
         </ConfirmDialog>
       )}
 

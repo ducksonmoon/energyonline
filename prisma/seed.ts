@@ -154,7 +154,9 @@ const products = [
 async function main() {
   if (firstTime) {
     if ((await db.adminUser.count()) > 0) return;
-    if (!process.env.ADMIN_PASSWORD) throw new Error("ADMIN_PASSWORD is not set, so there would be no safe admin account.");
+    if ((process.env.ADMIN_PASSWORD ?? "").length < 10) {
+      throw new Error("ADMIN_PASSWORD is not set or has less than 10 characters, so there would be no safe admin account.");
+    }
   }
 
   const categoryIdByKey = new Map<string, string>();

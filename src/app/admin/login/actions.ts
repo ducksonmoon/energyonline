@@ -2,19 +2,11 @@
 
 import { z } from "zod";
 import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
-import {
-  verifyPasswordConstantTime,
-  createSession,
-  checkLoginRateLimit,
-  recordFailedLogin,
-  clearLoginAttempts,
-} from "@/lib/auth";
-import { toFa } from "@/lib/format";
+import { checkPassword, createSession } from "@/lib/auth";
 
 const schema = z.object({
-  username: z.string().min(1),
-  password: z.string().min(1),
+  username: z.string().min(1).max(64),
+  password: z.string().min(1).max(200),
 });
 
 export type LoginState = { error: string } | undefined;
@@ -25,25 +17,12 @@ export async function loginAction(_prevState: LoginState, formData: FormData): P
     password: formData.get("password"),
   });
   if (!parsed.success) {
-    return { error: "نام کاربری و رمز عبور رو وارد کن" };
+    return { error: "نام کاربری و رمز عبور رو درست وارد کن" };
   }
 
-  const { username, password } = parsed.data;
+  const result = await checkPassword("login", parsed.data.username, parsed.data.password);
+  if ("error" in result) return result;
 
-  const rateLimit = checkLoginRateLimit(username);
-  if (!rateLimit.allowed) {
-    const minutes = Math.max(1, Math.ceil(rateLimit.retryAfterMs / 60000));
-    return { error: `تلاش‌های ناموفق زیاد بود. ${toFa(minutes)} دقیقه دیگه دوباره امتحان کن` };
-  }
-
-  const user = await db.adminUser.findUnique({ where: { username } });
-  const passwordOk = await verifyPasswordConstantTime(password, user?.passwordHash ?? null);
-  if (!user || !passwordOk) {
-    recordFailedLogin(username);
-    return { error: "نام کاربری یا رمز عبور اشتباهه" };
-  }
-
-  clearLoginAttempts(username);
-  await createSession(user);
+  await createSession(result.user);
   redirect("/admin");
 }

@@ -4,15 +4,14 @@ import { cache } from "react";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import type { AdminUser } from "@/generated/prisma";
 import { db } from "@/lib/db";
+import { toFa } from "@/lib/format";
+import { clearAttempts, takeAttempt, type PasswordCheck } from "@/lib/loginLimit";
 import { SESSION_COOKIE, SESSION_TTL_SECONDS, signSessionToken, verifySessionToken } from "@/lib/sessionToken";
 
 export async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, 10);
-}
-
-export async function verifyPassword(password: string, hash: string): Promise<boolean> {
-  return bcrypt.compare(password, hash);
 }
 
 /**
@@ -23,8 +22,23 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
  */
 const DUMMY_PASSWORD_HASH = "$2b$10$19I3xEYqFyX6vtD2rHUSwec4myUrXs2JGr7/EmLMh0Pb/kabDcDwa";
 
-export async function verifyPasswordConstantTime(password: string, hash: string | null): Promise<boolean> {
-  return bcrypt.compare(password, hash ?? DUMMY_PASSWORD_HASH);
+/** The account, if this is its password. Every check of a password goes through here, so that none goes around the limit on guesses. */
+export async function checkPassword(
+  check: PasswordCheck,
+  username: string,
+  password: string
+): Promise<{ error: string } | { user: AdminUser }> {
+  const wait = takeAttempt(check, username);
+  if (wait > 0) {
+    return { error: `تلاش‌های ناموفق زیاد بود. ${toFa(Math.ceil(wait / 60000))} دقیقه دیگه دوباره امتحان کن` };
+  }
+
+  const user = await db.adminUser.findUnique({ where: { username } });
+  const right = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+  if (!user || !right) return { error: check === "login" ? "نام کاربری یا رمز عبور اشتباهه" : "رمز فعلی خودت اشتباهه" };
+
+  clearAttempts(check, username);
+  return { user };
 }
 
 /** Changes with the password, so a new password ends every session opened with the old one. */
@@ -69,36 +83,4 @@ export async function requireAdmin(): Promise<Session> {
   const session = await getSession();
   if (!session) redirect("/admin/login");
   return session;
-}
-
-const LOGIN_MAX_ATTEMPTS = 5;
-const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-
-/** In-memory per-username login throttle. Fine for a single-instance deployment. */
-const loginAttempts = new Map<string, { count: number; firstAttempt: number }>();
-
-export function checkLoginRateLimit(username: string): { allowed: boolean; retryAfterMs: number } {
-  const key = username.trim().toLowerCase();
-  const entry = loginAttempts.get(key);
-  const now = Date.now();
-  if (!entry || now - entry.firstAttempt > LOGIN_WINDOW_MS) return { allowed: true, retryAfterMs: 0 };
-  if (entry.count >= LOGIN_MAX_ATTEMPTS) {
-    return { allowed: false, retryAfterMs: LOGIN_WINDOW_MS - (now - entry.firstAttempt) };
-  }
-  return { allowed: true, retryAfterMs: 0 };
-}
-
-export function recordFailedLogin(username: string) {
-  const key = username.trim().toLowerCase();
-  const now = Date.now();
-  const entry = loginAttempts.get(key);
-  if (!entry || now - entry.firstAttempt > LOGIN_WINDOW_MS) {
-    loginAttempts.set(key, { count: 1, firstAttempt: now });
-  } else {
-    entry.count += 1;
-  }
-}
-
-export function clearLoginAttempts(username: string) {
-  loginAttempts.delete(username.trim().toLowerCase());
 }

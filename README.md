@@ -38,7 +38,9 @@ Open [http://localhost:3000](http://localhost:3000) for the storefront and
 - `src/app/category/[key]` — one page per category, plus `/category/offers` for discounted products
 - `src/app/admin/(dashboard)` — the admin panel (route group). `src/proxy.ts` turns away requests
   without a session cookie; every page and action also calls `requireAdmin()`, which checks that the
-  account still exists and that its password is still the one the session was opened with
+  account still exists and that its password is still the one the session was opened with. Passwords are
+  only checked by `checkPassword()` in `auth.ts`, which allows an account 5 tries in 15 minutes
+  (`loginLimit.ts`); making an account or setting a password also takes one's own password
 - `src/lib` — `db.ts` (Prisma singleton), `auth.ts` (sessions), `queries.ts`, `derived.ts` /
   `format.ts` (stock/price/Persian-numeral helpers), `productViewModel.ts`
 - `src/components/storefront` / `src/components/admin` — UI split by app area
