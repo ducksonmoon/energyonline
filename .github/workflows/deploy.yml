@@ -54,6 +54,8 @@ jobs:
             --exclude='backups' \
             --exclude='public/uploads' \
             --exclude='src/generated' \
+            --exclude='/data' \
+            --exclude='/uploads' \
             ./ "${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}:$APP_DIR/"
 
       - name: Write server .env
