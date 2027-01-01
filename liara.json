@@ -1,0 +1,9 @@
+{
+  "app": "energonline",
+  "platform": "docker",
+  "port": 3000,
+  "build": {
+    "location": "iran",
+    "args": ["NEXT_PUBLIC_SITE_URL=https://energonline.ir"]
+  }
+}

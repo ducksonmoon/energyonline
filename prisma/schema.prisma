@@ -4,7 +4,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 model Category {
@@ -109,8 +109,8 @@ model StoreSettings {
 
   /// The homepage's title and description in search results and shared links.
   /// Every other page's are written from its own content, see src/lib/seo.ts.
-  siteTitle          String @default("انرژی | پوشاک اورجینال ترکیه")
-  siteDescription    String @default("پوشاک اورجینال ترکیه در ساری. هر چه در سایت می‌بینید، همین حالا در فروشگاه انرژی موجود است.")
+  siteTitle          String @default("انرژی | فروشگاه پوشاک")
+  siteDescription    String @default("فروشگاه پوشاک در ساری. هر چه در سایت می‌بینید، همین حالا در فروشگاه انرژی موجود است.")
   /// Proves to Google Search Console that the site belongs to the shop.
   googleVerification String @default("")
 

@@ -1,0 +1,21 @@
+# What `liara deploy` does not upload. Secrets are set in Liara's panel and never belong
+# in the image.
+.env*
+*.db
+*.db-*
+*.pem
+
+# Made inside the image
+node_modules
+.next
+/src/generated
+
+.git
+.github
+.claude
+/deploy
+/backups
+/public/uploads
+/compose.yaml
+*.md
+*.log
