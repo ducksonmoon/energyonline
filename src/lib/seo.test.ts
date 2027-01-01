@@ -33,7 +33,7 @@ describe("productDescription", () => {
 
   it("works without a description, a price or stock", () => {
     const bare = { ...product, description: "", price: 0, sizes: [] };
-    expect(productDescription(bare)).toBe("پوشاک اورجینال ترکیه از فروشگاه انرژی. فعلاً ناموجود.");
+    expect(productDescription(bare)).toBe("پوشاک از فروشگاه انرژی. فعلاً ناموجود.");
   });
 
   it("shortens a long text at a word and keeps the price", () => {
@@ -46,7 +46,7 @@ describe("productDescription", () => {
 describe("categoryDescription", () => {
   it("counts what can be bought and gives the lowest price", () => {
     const soldOut = { ...product, totalStock: 0, price: 100 };
-    expect(categoryDescription("کاپشن", [product, soldOut])).toContain("۱ مدل کاپشن اورجینال ترکیه، از ۲٬۸۵۰٬۰۰۰ تومان");
+    expect(categoryDescription("کاپشن", [product, soldOut])).toContain("۱ مدل کاپشن، از ۲٬۸۵۰٬۰۰۰ تومان");
     expect(categoryDescription("کاپشن", [soldOut])).toContain("فعلاً مدلی موجود نیست");
   });
 });

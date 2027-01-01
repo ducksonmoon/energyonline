@@ -35,7 +35,7 @@ async function getCategoryPage(params: Promise<{ key: string }>) {
     products,
     key,
     label: category.label,
-    title: key === OFFERS.key ? "تخفیف پوشاک اورجینال ترکیه" : categoryTitle(category.label),
+    title: key === OFFERS.key ? "تخفیف پوشاک" : categoryTitle(category.label),
   };
 }
 

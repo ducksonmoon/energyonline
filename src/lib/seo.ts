@@ -47,19 +47,19 @@ export function productDescription({ description, price, sizes }: SeoProduct): s
   ]
     .filter(Boolean)
     .join(" ");
-  const own = shorten(description || "پوشاک اورجینال ترکیه از فروشگاه انرژی.", DESCRIPTION_LENGTH - facts.length);
+  const own = shorten(description || "پوشاک از فروشگاه انرژی.", DESCRIPTION_LENGTH - facts.length);
   return `${own}${/[.!؟…]$/.test(own) ? "" : "."} ${facts}`;
 }
 
 export function categoryTitle(label: string): string {
-  return `خرید ${label} اورجینال ترکیه`;
+  return `خرید ${label}`;
 }
 
 export function categoryDescription(label: string, products: ProductVM[]): string {
   const available = products.filter((p) => p.totalStock > 0);
-  if (available.length === 0) return `${label} اورجینال ترکیه در فروشگاه انرژی. فعلاً مدلی موجود نیست.`;
+  if (available.length === 0) return `${label} در فروشگاه انرژی. فعلاً مدلی موجود نیست.`;
   const from = Math.min(...available.map((p) => p.price));
-  return `${toFa(available.length)} مدل ${label} اورجینال ترکیه، از ${formatToman(from)}. موجودی واقعی فروشگاه انرژی با سایز دقیق.`;
+  return `${toFa(available.length)} مدل ${label}، از ${formatToman(from)}. موجودی واقعی فروشگاه انرژی با سایز دقیق.`;
 }
 
 /** For a <script type="application/ld+json">. The text comes from the admin, so it must not be able to close the tag. */
