@@ -39,7 +39,7 @@ const spring = (t: number) =>
 export class RailShow {
   private readonly stop = new AbortController();
   private readonly calm = window.matchMedia("(prefers-reduced-motion: reduce)");
-  private readonly part: Record<"track" | "span" | "head" | "bar" | "tail" | "ball" | "dots", HTMLElement>;
+  private readonly part: Record<"track" | "span" | "bar" | "tail" | "ball" | "dots", HTMLElement>;
   private garments: Garment[] = [];
   private kind: "open" | "change" | null = null;
   private raf = 0;
@@ -49,7 +49,6 @@ export class RailShow {
   private width = 0;
   private unit = 0;
   private small = false;
-  private headShown = false;
   private spread = false;
   private knock = 0;
   private knocked = false;
@@ -62,7 +61,6 @@ export class RailShow {
     this.part = {
       track: find("track"),
       span: find("span"),
-      head: find("head"),
       bar: find("bar"),
       tail: find("tail"),
       ball: find("ball"),
@@ -98,7 +96,7 @@ export class RailShow {
     if (this.calm.matches) return;
     this.kind = kind;
     this.time = 0;
-    this.headShown = this.spread = this.knocked = false;
+    this.spread = this.knocked = false;
     this.knock = 0;
     this.ballX = null;
     this.garments = [];
@@ -114,8 +112,8 @@ export class RailShow {
   }
 
   private clearStyles(withLayers: boolean) {
-    const { head, bar, tail, ball, dots } = this.part;
-    const parts = [head, bar, tail, ball, dots, ...this.garments.map((g) => g.tag)];
+    const { bar, tail, ball, dots } = this.part;
+    const parts = [bar, tail, ball, dots, ...this.garments.map((g) => g.tag)];
     if (withLayers) parts.push(...this.garments.flatMap((g) => g.layers));
     parts.forEach((el) => {
       el.style.transform = "";
@@ -156,7 +154,7 @@ export class RailShow {
     const start = this.kind === "open" ? GATHER + hold : 0;
     const open = this.openness(hold);
 
-    if (this.kind === "open") this.moveWord(open, this.time > start);
+    if (this.kind === "open") this.moveWord(open);
     const roll = this.kind ? this.rollDot(this.time - start - PULL) : null;
 
     let unrest = 0;
@@ -176,14 +174,10 @@ export class RailShow {
     this.raf = requestAnimationFrame((next) => this.frame(next));
   }
 
-  private moveWord(open: number, opening: boolean) {
-    const { bar, tail, head } = this.part;
+  private moveWord(open: number) {
+    const { bar, tail } = this.part;
     bar.style.transform = `scaleX(${Math.max(0.001, open)})`;
     tail.style.transform = `translateX(${(1 - open) * this.width}px)`;
-    // The headline is only there while "ر" is clear of the space above the rail.
-    const room = this.width * open - head.offsetWidth - this.unit * 740;
-    if (opening && room > 0) this.headShown = true;
-    head.style.opacity = this.headShown ? "1" : String(between01(room / 60 + 1));
   }
 
   private moveGarment(g: Garment, open: number, roll: { x: number; from: number } | null, dt: number): number {
